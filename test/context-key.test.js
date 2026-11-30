@@ -167,3 +167,31 @@ test("sessions without an ID can't be told apart, so they don't alert", () => {
 	key.update(stats(140_000, { session: "" }));
 	assert.equal(key.update(stats(170_000, { session: "" })).alert, false);
 });
+
+function windowFaceFor(used, opts) {
+	const key = new ContextKey();
+	key.update(stats(used, opts));
+	return read(key.face("contextWindow"));
+}
+
+test("the context window view shows percent of the context window, with the bar filled to match", () => {
+	const face = windowFaceFor(50_000);
+	assert.equal(face.headline, "25%");
+	assert.equal(face.barWidth, 28); // a quarter of the 112px bar
+	const onMillion = windowFaceFor(250_000, { model: "claude-opus-5-5[1m]" });
+	assert.equal(onMillion.headline, "25%");
+	assert.equal(onMillion.barWidth, 28);
+});
+
+test("the context window view is still colored by the smart zone, so 15% of 1M is red", () => {
+	const at = (used) => windowFaceFor(used, { model: "claude-opus-5-5[1m]" });
+	assert.deepEqual([at(150_000).headline, at(150_000).barColor], ["15%", RED]);
+	assert.deepEqual([at(120_000).headline, at(120_000).barColor], ["12%", AMBER]);
+	assert.equal(at(119_999).barColor, GREEN);
+});
+
+test("the context window view keeps the project and detail line", () => {
+	const face = windowFaceFor(112_000, { model: "claude-opus-5-5[1m]", idleMs: 11 * 60_000 });
+	assert.equal(face.title, "demo");
+	assert.equal(face.detail, "112k/1M · idle");
+});

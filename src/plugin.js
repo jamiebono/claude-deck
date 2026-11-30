@@ -9,8 +9,14 @@ let latest = null;
 let timer = null;
 let busy = false;
 
-/** A key that redraws itself from the latest stats; pressing it forces a refresh. */
+/**
+ * A key that redraws itself from the latest stats; pressing it forces a refresh.
+ * `render(stats, settings)` gets that key's own settings, so keys can differ.
+ */
 class StatKey extends SingletonAction {
+	/** Each visible key's settings, by action ID. */
+	#settings = new Map();
+
 	constructor(manifestId, render) {
 		super();
 		this.manifestId = manifestId;
@@ -18,8 +24,8 @@ class StatKey extends SingletonAction {
 	}
 
 	/** The image for one of this action's keys. */
-	image() {
-		return this.render(latest);
+	image(action) {
+		return this.render(latest, this.#settings.get(action.id) ?? {});
 	}
 
 	async draw() {
@@ -35,12 +41,24 @@ class StatKey extends SingletonAction {
 		}
 	}
 
-	async onWillAppear(ev) {
+	/** Remembers the key's settings and draws it with them. */
+	async #show(ev) {
+		this.#settings.set(ev.action.id, ev.payload.settings ?? {});
 		if (ev.action.isKey()) await ev.action.setImage(this.image(ev.action));
+	}
+
+	async onWillAppear(ev) {
+		await this.#show(ev);
 		ensureTimer();
 	}
 
-	onWillDisappear() {
+	/** Settings changed in the Property Inspector: redraw that key now, not at the next refresh. */
+	async onDidReceiveSettings(ev) {
+		await this.#show(ev);
+	}
+
+	onWillDisappear(ev) {
+		this.#settings.delete(ev.action.id);
 		// The disappearing action is still counted here, so check on the next tick.
 		setTimeout(stopTimerIfHidden, 0);
 	}
@@ -52,7 +70,7 @@ class StatKey extends SingletonAction {
 }
 
 const contextKey = new ContextKey();
-const contextAction = new StatKey("com.jamiebono.claude-deck.context", () => contextKey.face());
+const contextAction = new StatKey("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings.view));
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
 	contextAction,
