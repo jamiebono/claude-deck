@@ -17,6 +17,18 @@ const formatContextWindow = (n) => formatTokens(n).replace(/\.0(?=\D*$)/, "");
 /** Tokens to or past the smart zone's edge, always in k: 0k, <1k, 38k. */
 const formatDistance = (n) => (n === 0 ? "0k" : n < 1_000 ? "<1k" : formatTokens(n));
 
+/** Headline and bar fill (0–1+) measured against the smart zone. */
+function smartZoneView(c) {
+	const headline =
+		c.used >= SMART_ZONE ? `+${formatDistance(c.used - SMART_ZONE)}` : `${formatDistance(SMART_ZONE - c.used)} left`;
+	return { headline, fill: c.used / SMART_ZONE };
+}
+
+/** Headline and bar fill (0–1+) measured against the context window. */
+function contextWindowView(c) {
+	return { headline: `${c.percent}%`, fill: c.percent / 100 };
+}
+
 export class ContextKey {
 	#context = null;
 	/** The last real snapshot, so a refresh with no context can't hide a crossing. */
@@ -42,15 +54,18 @@ export class ContextKey {
 		return { alert: crossed };
 	}
 
-	/** The key face for the latest snapshot as an SVG data URL. */
+	/**
+	 * The key face for the latest snapshot as an SVG data URL. `view` is
+	 * "contextWindow" or "smartZone" (the default); either way the colors follow
+	 * the smart zone (ADR 0001).
+	 */
 	face(view) {
 		const c = this.#context;
 		if (!c) return card("CONTEXT", "—", "no session", DIM);
 		const color = c.used >= SMART_ZONE ? RED : c.used >= SMART_ZONE_WARNING ? AMBER : GREEN;
-		const barW = Math.max(4, Math.round(BAR_W * Math.min(c.used / SMART_ZONE, 1)));
+		const { headline, fill } = view === "contextWindow" ? contextWindowView(c) : smartZoneView(c);
+		const barW = Math.max(4, Math.round(BAR_W * Math.min(fill, 1)));
 		const idle = c.idleMs > 10 * 60000 ? ` · idle` : "";
-		const headline =
-			c.used >= SMART_ZONE ? `+${formatDistance(c.used - SMART_ZONE)}` : `${formatDistance(SMART_ZONE - c.used)} left`;
 		const fontSize = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
 		return key(
 			text(72, 28, 16, ORANGE, clip(c.project || "CONTEXT", 13), 700) +
