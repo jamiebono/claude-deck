@@ -70,7 +70,7 @@ class StatKey extends SingletonAction {
 }
 
 const contextKey = new ContextKey();
-const contextAction = new StatKey("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings.view));
+const contextAction = new StatKey("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings));
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
 	contextAction,

@@ -59,8 +59,6 @@ test("context uses the latest main-thread message, not subagents", () => {
 		now,
 	);
 	assert.equal(s.context.used, 100_000);
-	assert.equal(s.context.size, 200_000);
-	assert.equal(s.context.percent, 50);
 	assert.equal(s.context.project, "alpha");
 });
 
@@ -70,12 +68,6 @@ test("context is named after the folder the session started in", () => {
 		now,
 	);
 	assert.equal(s.context.project, "alpha");
-});
-
-test("context switches to a 1M window once usage passes 200k", () => {
-	const s = summarize([rec({ ts: now, cacheRead: 300_000 })], now);
-	assert.equal(s.context.size, 1_000_000);
-	assert.equal(s.context.percent, 30);
 });
 
 test("5h window starts on the hour of its first message", () => {

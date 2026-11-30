@@ -19,7 +19,15 @@ Each Session Context key has a **View** setting in its Property Inspector:
 
 Colors follow the smart zone in both views, so 150k on a 1M context window shows `15%` in red. That's intentional. Each key keeps its own setting, so two keys can show different views side by side.
 
-The 5-hour window is an estimate, worked out the same way as `ccusage`: a window starts at the hour of its first message and lasts 5 hours. Anthropic's real plan-limit accounting isn't available locally. The context window is assumed to be 200k tokens, and switches to 1M once a session goes past 200k.
+Each Session Context key also has a **Context window** setting, because Claude Code's transcripts rarely say which one a session has ([ADR 0003](docs/adr/0003-context-window-defaults-to-1m.md)):
+
+- **1M** (default): the session is measured against 1M tokens.
+- **200k**: the session is measured against 200k tokens.
+- **Auto**: 200k, unless the model ID contains `[1m]`.
+
+Whatever the setting, a session past 200k is measured against 1M. The setting changes only the percent and the `used/context window` line. The smart zone colors and alert don't depend on it.
+
+The 5-hour window is an estimate, worked out the same way as `ccusage`: a window starts at the hour of its first message and lasts 5 hours. Anthropic's real plan-limit accounting isn't available locally.
 
 ## Develop
 

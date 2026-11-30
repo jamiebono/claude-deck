@@ -106,13 +106,11 @@ export function summarize(records, now = Date.now()) {
 	if (latest) {
 		// Name the project after where the session started; its cwd can drift later.
 		const first = unique.find((r) => r.sessionId === latest.sessionId && r.cwd) ?? latest;
-		const used = contextTokens(latest);
-		const size = latest.model.includes("[1m]") || used > 200_000 ? 1_000_000 : 200_000;
+		// The context window isn't here: transcripts rarely record it, so each key
+		// decides from its own setting (ADR 0003).
 		context = {
 			sessionId: latest.sessionId,
-			used,
-			size,
-			percent: Math.min(100, Math.round((used / size) * 100)),
+			used: contextTokens(latest),
 			project: first.cwd ? basename(first.cwd) : "",
 			model: latest.model,
 			idleMs: now - latest.ts,
