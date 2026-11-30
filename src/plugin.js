@@ -1,6 +1,7 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import { TranscriptReader } from "./stats.js";
-import { renderContext, renderToday, renderWindow } from "./render.js";
+import { renderToday, renderWindow } from "./render.js";
+import { ContextKey } from "./context-key.js";
 
 const REFRESH_MS = 15_000;
 const reader = new TranscriptReader();
@@ -16,14 +17,19 @@ class StatKey extends SingletonAction {
 		this.render = render;
 	}
 
+	/** The image for one of this action's keys. */
+	image() {
+		return this.render(latest);
+	}
+
 	async draw() {
 		for (const action of this.actions) {
-			if (action.isKey()) await action.setImage(this.render(latest));
+			if (action.isKey()) await action.setImage(this.image(action));
 		}
 	}
 
 	async onWillAppear(ev) {
-		if (ev.action.isKey()) await ev.action.setImage(this.render(latest));
+		if (ev.action.isKey()) await ev.action.setImage(this.image(ev.action));
 		ensureTimer();
 	}
 
@@ -38,9 +44,10 @@ class StatKey extends SingletonAction {
 	}
 }
 
+const contextKey = new ContextKey();
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
-	new StatKey("com.jamiebono.claude-deck.context", renderContext),
+	new StatKey("com.jamiebono.claude-deck.context", () => contextKey.face()),
 	new StatKey("com.jamiebono.claude-deck.window", renderWindow),
 ];
 
@@ -49,6 +56,7 @@ async function refresh() {
 	busy = true;
 	try {
 		latest = await reader.read();
+		contextKey.update(latest);
 		await Promise.all(keys.map((k) => k.draw()));
 	} catch (err) {
 		streamDeck.logger.error(`refresh failed: ${err?.stack ?? err}`);

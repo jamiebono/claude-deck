@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, appendFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseLine, summarize, TranscriptReader } from "../src/stats.js";
-import { formatDuration, formatTokens, renderContext, renderToday, renderWindow } from "../src/render.js";
+import { formatDuration, formatTokens, renderToday, renderWindow } from "../src/render.js";
 
 const HOUR = 3_600_000;
 // A fixed local "now": 14:30 today.
@@ -122,7 +122,7 @@ test("formatters", () => {
 
 test("renderers return SVG data URIs, including with no data", () => {
 	const s = summarize([rec({ ts: now - HOUR, cwd: "C:\\a<b>" })], now);
-	for (const r of [renderToday, renderContext, renderWindow]) {
+	for (const r of [renderToday, renderWindow]) {
 		for (const input of [s, null]) {
 			const uri = r(input);
 			assert.match(uri, /^data:image\/svg\+xml,/);
