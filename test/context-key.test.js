@@ -148,10 +148,22 @@ test("dropping back into the smart zone, e.g. after /compact, and leaving again 
 	assert.equal(key.update(stats(150_000)).alert, true);
 });
 
-test("no context doesn't alert, and doesn't count as a crossing", () => {
+test("no context doesn't alert", () => {
 	const key = new ContextKey();
 	key.update(stats(140_000));
 	assert.equal(key.update(summarize([], now)).alert, false);
 	assert.equal(key.update(undefined).alert, false);
-	assert.equal(key.update(stats(170_000)).alert, false);
+});
+
+test("a gap with no context doesn't hide the session leaving the smart zone", () => {
+	const key = new ContextKey();
+	key.update(stats(140_000));
+	key.update(summarize([], now));
+	assert.equal(key.update(stats(170_000)).alert, true);
+});
+
+test("sessions without an ID can't be told apart, so they don't alert", () => {
+	const key = new ContextKey();
+	key.update(stats(140_000, { session: "" }));
+	assert.equal(key.update(stats(170_000, { session: "" })).alert, false);
 });
