@@ -7,6 +7,7 @@
   "scripts": {
     "build": "esbuild src/plugin.js --bundle --platform=node --format=esm --target=node24 --outfile=com.jamiebono.claude-deck.sdPlugin/bin/plugin.js \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "test": "node --test",
+    "check": "npm run build && node --test && npm run validate",
     "validate": "streamdeck validate com.jamiebono.claude-deck.sdPlugin",
     "link": "streamdeck link com.jamiebono.claude-deck.sdPlugin",
     "restart": "streamdeck restart com.jamiebono.claude-deck",
