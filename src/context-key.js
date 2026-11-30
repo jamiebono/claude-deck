@@ -12,7 +12,7 @@ const RED = "#E5534B";
 const BAR_W = 112;
 
 /** Context window sizes are round numbers, so show 1M rather than 1.0M. */
-const windowSize = (n) => formatTokens(n).replace(/\.0(?=\D*$)/, "");
+const formatContextWindow = (n) => formatTokens(n).replace(/\.0(?=\D*$)/, "");
 
 export class ContextKey {
 	#context = null;
@@ -31,13 +31,13 @@ export class ContextKey {
 		const idle = c.idleMs > 10 * 60000 ? ` · idle` : "";
 		const headline =
 			c.used >= SMART_ZONE ? `+${formatTokens(c.used - SMART_ZONE)}` : `${formatTokens(SMART_ZONE - c.used)} left`;
-		const size = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
+		const fontSize = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
 		return key(
 			text(72, 28, 16, ORANGE, clip(c.project || "CONTEXT", 13), 700) +
-				text(72, 74, size, "#FFFFFF", headline, 700) +
+				text(72, 74, fontSize, "#FFFFFF", headline, 700) +
 				`<rect x="16" y="88" width="${BAR_W}" height="10" rx="5" fill="${TRACK}"/>` +
 				`<rect x="16" y="88" width="${barW}" height="10" rx="5" fill="${color}"/>` +
-				text(72, 124, 16, DIM, `${formatTokens(c.used)}/${windowSize(c.size)}${idle}`),
+				text(72, 124, 16, DIM, `${formatTokens(c.used)}/${formatContextWindow(c.size)}${idle}`),
 		);
 	}
 }

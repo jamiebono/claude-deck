@@ -59,6 +59,7 @@ test("the bands don't move on a 1M context window", () => {
 	const at = (used) => faceFor(used, { model: "claude-opus-5-5[1m]" }).barColor;
 	assert.equal(at(119_999), GREEN);
 	assert.equal(at(120_000), AMBER);
+	assert.equal(at(149_999), AMBER);
 	assert.equal(at(150_000), RED);
 });
 
@@ -100,5 +101,5 @@ test("an unknown or missing view falls back to the smart zone", () => {
 });
 
 test("the project name is escaped", () => {
-	assert.equal(faceFor(112_000, { cwd: "C:\a<b>" }).title, "a&lt;b&gt;");
+	assert.equal(faceFor(112_000, { cwd: "C:\\work\\a<b>" }).title, "a&lt;b&gt;");
 });
