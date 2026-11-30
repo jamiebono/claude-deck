@@ -7,6 +7,10 @@ A Stream Deck plugin that shows Claude Code usage at a glance: how much has been
 **Session**:
 One Claude Code conversation, identified by its session ID. Its main conversation counts toward context; sidechains (subagents) do not.
 
+**Session title**:
+The name Claude Code gives a session: the one set with `/rename`, or else the one Claude Code generates. Titles are not unique; two sessions can share one.
+_Avoid_: Session name, label
+
 **Context window**:
 The most tokens a session's model can hold at once (200k or 1M).
 _Avoid_: Context size, max context
