@@ -35,20 +35,35 @@
 	</div>
 	<p>Colors always follow the smart zone (150k tokens), so 15% of a 1M context window shows red.</p>
 
+	<div class="row">
+		<label for="contextWindow">Context window</label>
+		<select id="contextWindow">
+			<option value="1m">1M</option>
+			<option value="200k">200k</option>
+			<option value="auto">Auto</option>
+		</select>
+	</div>
+	<p>Claude Code rarely records a session's context window, so pick yours. Auto guesses 200k unless the model ID says 1M. Past 200k it's always 1M.</p>
+
 	<script>
 		// Stream Deck calls this when it opens the Property Inspector. The plugin itself
 		// never touches the network; this page only talks to Stream Deck on localhost.
 		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionInfo) {
+			// One settings object for every field, so saving one keeps the others.
 			const settings = JSON.parse(actionInfo).payload.settings ?? {};
-			const select = document.getElementById("view");
-			select.value = settings.view === "contextWindow" ? "contextWindow" : "smartZone";
+			const view = document.getElementById("view");
+			view.value = settings.view === "contextWindow" ? "contextWindow" : "smartZone";
+			const contextWindow = document.getElementById("contextWindow");
+			contextWindow.value = ["200k", "auto"].includes(settings.contextWindow) ? settings.contextWindow : "1m";
 
 			const socket = new WebSocket(`ws://127.0.0.1:${port}`);
 			socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
-			select.addEventListener("change", () => {
-				settings.view = select.value;
-				socket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: settings }));
-			});
+			for (const select of [view, contextWindow]) {
+				select.addEventListener("change", () => {
+					settings[select.id] = select.value;
+					socket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: settings }));
+				});
+			}
 		}
 	</script>
 </body>

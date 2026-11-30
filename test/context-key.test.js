@@ -43,10 +43,10 @@ function read(face) {
 	};
 }
 
-function faceFor(used, opts) {
+function faceFor(used, opts, settings = {}) {
 	const key = new ContextKey();
 	key.update(stats(used, opts));
-	return read(key.face("smartZone"));
+	return read(key.face({ view: "smartZone", ...settings }));
 }
 
 test("colors follow the smart zone: green, amber from 120k, red from 150k", () => {
@@ -87,15 +87,15 @@ test("the bar is scaled to the smart zone, and full once past it", () => {
 
 test("the detail line shows used/context window, with the idle marker", () => {
 	assert.equal(faceFor(112_000, { model: "claude-opus-5-5[1m]" }).detail, "112k/1M");
-	assert.equal(faceFor(112_000, { idleMs: 11 * 60_000 }).detail, "112k/200k · idle");
+	assert.equal(faceFor(112_000, { idleMs: 11 * 60_000 }).detail, "112k/1M · idle");
 	assert.equal(faceFor(112_000).title, "demo");
 });
 
 test("with no context the empty state renders", () => {
 	const key = new ContextKey();
-	assert.equal(read(key.face("smartZone")).headline, "—");
+	assert.equal(read(key.face({ view: "smartZone" })).headline, "—");
 	key.update(summarize([], now));
-	const face = read(key.face("smartZone"));
+	const face = read(key.face({ view: "smartZone" }));
 	assert.equal(face.title, "CONTEXT");
 	assert.equal(face.headline, "—");
 	assert.equal(face.detail, "no session");
@@ -105,13 +105,13 @@ test("an unknown or missing view falls back to the smart zone", () => {
 	const key = new ContextKey();
 	key.update(stats(112_000));
 	assert.equal(read(key.face()).headline, "38k left");
-	assert.equal(read(key.face("nonsense")).headline, "38k left");
+	assert.equal(read(key.face({ view: "nonsense" })).headline, "38k left");
 });
 
 test("the project name is escaped", () => {
 	const key = new ContextKey();
 	key.update(stats(112_000, { cwd: "C:\\work\\a<b>" }));
-	const face = key.face("smartZone");
+	const face = key.face({ view: "smartZone" });
 	assert.ok(!decodeURIComponent(face.split(",")[1]).includes("a<b>"), "raw < must not reach the SVG");
 	assert.equal(read(face).title, "a<b>");
 });
@@ -168,19 +168,16 @@ test("sessions without an ID can't be told apart, so they don't alert", () => {
 	assert.equal(key.update(stats(170_000, { session: "" })).alert, false);
 });
 
-function windowFaceFor(used, opts) {
+function windowFaceFor(used, opts, settings = {}) {
 	const key = new ContextKey();
 	key.update(stats(used, opts));
-	return read(key.face("contextWindow"));
+	return read(key.face({ view: "contextWindow", ...settings }));
 }
 
 test("the context window view shows percent of the context window, with the bar filled to match", () => {
-	const face = windowFaceFor(50_000);
+	const face = windowFaceFor(250_000);
 	assert.equal(face.headline, "25%");
 	assert.equal(face.barWidth, 28); // a quarter of the 112px bar
-	const onMillion = windowFaceFor(250_000, { model: "claude-opus-5-5[1m]" });
-	assert.equal(onMillion.headline, "25%");
-	assert.equal(onMillion.barWidth, 28);
 });
 
 test("the context window view is still colored by the smart zone, so 15% of 1M is red", () => {
@@ -194,4 +191,53 @@ test("the context window view keeps the project and detail line", () => {
 	const face = windowFaceFor(112_000, { model: "claude-opus-5-5[1m]", idleMs: 11 * 60_000 });
 	assert.equal(face.title, "demo");
 	assert.equal(face.detail, "112k/1M · idle");
+});
+
+test("with no context window setting, a session is measured against 1M", () => {
+	const face = windowFaceFor(150_000);
+	assert.equal(face.headline, "15%");
+	assert.equal(face.detail, "150k/1M");
+});
+
+test("set to 200k, a session is measured against 200k", () => {
+	const face = windowFaceFor(150_000, {}, { contextWindow: "200k" });
+	assert.equal(face.headline, "75%");
+	assert.equal(face.detail, "150k/200k");
+});
+
+test("past 200k a session can't have a 200k context window, whatever the setting", () => {
+	const face = windowFaceFor(250_000, {}, { contextWindow: "200k" });
+	assert.equal(face.headline, "25%");
+	assert.equal(face.detail, "250k/1M");
+});
+
+test("set to 200k, a [1m] model tag doesn't change it", () => {
+	const face = windowFaceFor(150_000, { model: "claude-opus-5-5[1m]" }, { contextWindow: "200k" });
+	assert.equal(face.detail, "150k/200k");
+});
+
+test("set to Auto, the old guess applies: 1M only for a [1m] model or past 200k", () => {
+	const auto = (used, model) => windowFaceFor(used, { model }, { contextWindow: "auto" }).detail;
+	assert.equal(auto(150_000, "claude-opus-5-5"), "150k/200k");
+	assert.equal(auto(150_000, "claude-opus-5-5[1m]"), "150k/1M");
+	assert.equal(auto(250_000, "claude-opus-5-5"), "250k/1M");
+});
+
+test("an unknown context window setting falls back to 1M", () => {
+	assert.equal(windowFaceFor(150_000, {}, { contextWindow: "nonsense" }).detail, "150k/1M");
+});
+
+test("two keys on the same session can measure it against different context windows", () => {
+	const key = new ContextKey();
+	key.update(stats(150_000));
+	assert.equal(read(key.face({ view: "contextWindow", contextWindow: "1m" })).headline, "15%");
+	assert.equal(read(key.face({ view: "contextWindow", contextWindow: "200k" })).headline, "75%");
+});
+
+test("the context window setting doesn't move the smart zone colors", () => {
+	for (const contextWindow of ["1m", "200k", "auto"]) {
+		assert.equal(faceFor(119_999, {}, { contextWindow }).barColor, GREEN);
+		assert.equal(faceFor(120_000, {}, { contextWindow }).barColor, AMBER);
+		assert.equal(faceFor(150_000, {}, { contextWindow }).barColor, RED);
+	}
 });

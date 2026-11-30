@@ -24,9 +24,23 @@ function smartZoneView(c) {
 	return { headline, fill: c.used / SMART_ZONE };
 }
 
+/**
+ * The context window to measure a session against. Transcripts rarely say, so
+ * the key's setting decides (ADR 0003).
+ */
+function contextWindowSize(c, setting) {
+	// Past 200k it can't be a 200k context window, whatever the setting says.
+	if (c.used > 200_000) return 1_000_000;
+	if (setting === "200k") return 200_000;
+	// Auto trusts the transcript, which marks a 1M session only now and then.
+	if (setting === "auto") return c.model.includes("[1m]") ? 1_000_000 : 200_000;
+	return 1_000_000;
+}
+
 /** Headline and bar fill (0–1+) measured against the context window. */
-function contextWindowView(c) {
-	return { headline: `${c.percent}%`, fill: c.percent / 100 };
+function contextWindowView(c, size) {
+	const percent = Math.min(100, Math.round((c.used / size) * 100));
+	return { headline: `${percent}%`, fill: percent / 100 };
 }
 
 export class ContextKey {
@@ -55,15 +69,16 @@ export class ContextKey {
 	}
 
 	/**
-	 * The key face for the latest snapshot as an SVG data URL. `view` is
-	 * "contextWindow" or "smartZone" (the default); either way the colors follow
-	 * the smart zone (ADR 0001).
+	 * The key face for the latest snapshot as an SVG data URL, drawn with that
+	 * key's settings. `view` is "contextWindow" or "smartZone" (the default);
+	 * either way the colors follow the smart zone (ADR 0001).
 	 */
-	face(view) {
+	face({ view, contextWindow } = {}) {
 		const c = this.#context;
 		if (!c) return card("CONTEXT", "—", "no session", DIM);
 		const color = c.used >= SMART_ZONE ? RED : c.used >= SMART_ZONE_WARNING ? AMBER : GREEN;
-		const { headline, fill } = view === "contextWindow" ? contextWindowView(c) : smartZoneView(c);
+		const size = contextWindowSize(c, contextWindow);
+		const { headline, fill } = view === "contextWindow" ? contextWindowView(c, size) : smartZoneView(c);
 		const barW = Math.max(4, Math.round(BAR_W * Math.min(fill, 1)));
 		const idle = c.idleMs > 10 * 60000 ? ` · idle` : "";
 		const fontSize = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
@@ -72,7 +87,7 @@ export class ContextKey {
 				text(72, 74, fontSize, "#FFFFFF", headline, 700) +
 				`<rect x="16" y="88" width="${BAR_W}" height="10" rx="5" fill="${TRACK}"/>` +
 				`<rect x="16" y="88" width="${barW}" height="10" rx="5" fill="${color}"/>` +
-				text(72, 124, 16, DIM, `${formatTokens(c.used)}/${formatContextWindow(c.size)}${idle}`),
+				text(72, 124, 16, DIM, `${formatTokens(c.used)}/${formatContextWindow(size)}${idle}`),
 		);
 	}
 }
