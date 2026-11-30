@@ -28,6 +28,13 @@ class StatKey extends SingletonAction {
 		}
 	}
 
+	/** Flashes the Stream Deck alert on every key of this action. */
+	async alert() {
+		for (const action of this.actions) {
+			if (action.isKey()) await action.showAlert();
+		}
+	}
+
 	async onWillAppear(ev) {
 		if (ev.action.isKey()) await ev.action.setImage(this.image(ev.action));
 		ensureTimer();
@@ -45,9 +52,10 @@ class StatKey extends SingletonAction {
 }
 
 const contextKey = new ContextKey();
+const contextAction = new StatKey("com.jamiebono.claude-deck.context", () => contextKey.face());
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
-	new StatKey("com.jamiebono.claude-deck.context", () => contextKey.face()),
+	contextAction,
 	new StatKey("com.jamiebono.claude-deck.window", renderWindow),
 ];
 
@@ -56,8 +64,9 @@ async function refresh() {
 	busy = true;
 	try {
 		latest = await reader.read();
-		contextKey.update(latest);
-		await Promise.all(keys.map((k) => k.draw()));
+		const { alert: leftSmartZone } = contextKey.update(latest);
+		// Alert alongside the draws so a failed draw can't swallow the one-off alert.
+		await Promise.all([...keys.map((k) => k.draw()), leftSmartZone && contextAction.alert()]);
 	} catch (err) {
 		streamDeck.logger.error(`refresh failed: ${err?.stack ?? err}`);
 	} finally {

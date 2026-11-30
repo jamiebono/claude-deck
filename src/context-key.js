@@ -19,10 +19,27 @@ const formatDistance = (n) => (n === 0 ? "0k" : n < 1_000 ? "<1k" : formatTokens
 
 export class ContextKey {
 	#context = null;
+	/** The last real snapshot, so a refresh with no context can't hide a crossing. */
+	#lastSeen = null;
 
-	/** Records the latest context snapshot from a stats summary. */
+	/**
+	 * Records the latest context snapshot from a stats summary. `alert` is true
+	 * when this update is the one where the session left the smart zone.
+	 */
 	update(stats) {
-		this.#context = stats?.context ?? null;
+		const next = stats?.context ?? null;
+		this.#context = next;
+		if (!next) return { alert: false };
+		const prev = this.#lastSeen;
+		this.#lastSeen = next;
+		const crossed =
+			prev !== null &&
+			// Without an ID there's no telling whether it's the same session.
+			next.sessionId !== "" &&
+			prev.sessionId === next.sessionId &&
+			prev.used < SMART_ZONE &&
+			next.used >= SMART_ZONE;
+		return { alert: crossed };
 	}
 
 	/** The key face for the latest snapshot as an SVG data URL. */

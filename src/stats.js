@@ -109,6 +109,7 @@ export function summarize(records, now = Date.now()) {
 		const used = contextTokens(latest);
 		const size = latest.model.includes("[1m]") || used > 200_000 ? 1_000_000 : 200_000;
 		context = {
+			sessionId: latest.sessionId,
 			used,
 			size,
 			percent: Math.min(100, Math.round((used / size) * 100)),
