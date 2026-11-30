@@ -5,12 +5,14 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. It reads Cl
 | Key | Shows |
 | --- | --- |
 | **Today's Tokens** | Total tokens since local midnight (input + output + cache), with request and output-token counts |
-| **Session Context** | How full the most recently active session's context window is, with its project folder and a green/amber/red bar |
+| **Session Context** | How much of the smart zone the most recently active session has left (e.g. `38k left`, or `+22k` once past it), with its project folder, tokens used out of the context window, and a bar |
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
 
 The keys refresh every 15 seconds, and pressing any key refreshes them immediately.
 
-The 5-hour window is an estimate, worked out the same way as `ccusage`: a window starts at the hour of its first message and lasts 5 hours. Anthropic's real plan-limit accounting isn't available locally. The context size is assumed to be 200k tokens, and switches to 1M once a session goes past 200k.
+The **smart zone** is the first 150k tokens of a session's context, where the model still reasons well ([ADR 0001](docs/adr/0001-smart-zone-drives-context-warning.md)). The Session Context bar fills up to 150k and is green below 120k, amber from 120k, and red from 150k, whatever the context window's size. Past 150k the bar stays full and red.
+
+The 5-hour window is an estimate, worked out the same way as `ccusage`: a window starts at the hour of its first message and lasts 5 hours. Anthropic's real plan-limit accounting isn't available locally. The context window is assumed to be 200k tokens, and switches to 1M once a session goes past 200k.
 
 ## Develop
 

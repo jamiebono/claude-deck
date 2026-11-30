@@ -1,6 +1,7 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import { TranscriptReader } from "./stats.js";
-import { renderContext, renderToday, renderWindow } from "./render.js";
+import { renderToday, renderWindow } from "./render.js";
+import { ContextKey } from "./context-key.js";
 
 const REFRESH_MS = 15_000;
 const reader = new TranscriptReader();
@@ -38,9 +39,37 @@ class StatKey extends SingletonAction {
 	}
 }
 
+/** Session Context keys: each draws its own face from the ContextKey, in its own view. */
+class ContextAction extends StatKey {
+	contextKey = new ContextKey();
+	views = new Map(); // action id → view setting
+
+	constructor(manifestId) {
+		super(manifestId, null);
+	}
+
+	async draw() {
+		for (const action of this.actions) {
+			if (action.isKey()) await action.setImage(this.contextKey.face(this.views.get(action.id)));
+		}
+	}
+
+	async onWillAppear(ev) {
+		this.views.set(ev.action.id, ev.payload.settings?.view);
+		if (ev.action.isKey()) await ev.action.setImage(this.contextKey.face(this.views.get(ev.action.id)));
+		ensureTimer();
+	}
+
+	onWillDisappear(ev) {
+		this.views.delete(ev.action.id);
+		super.onWillDisappear(ev);
+	}
+}
+
+const context = new ContextAction("com.jamiebono.claude-deck.context");
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
-	new StatKey("com.jamiebono.claude-deck.context", renderContext),
+	context,
 	new StatKey("com.jamiebono.claude-deck.window", renderWindow),
 ];
 
@@ -49,6 +78,7 @@ async function refresh() {
 	busy = true;
 	try {
 		latest = await reader.read();
+		context.contextKey.update(latest);
 		await Promise.all(keys.map((k) => k.draw()));
 	} catch (err) {
 		streamDeck.logger.error(`refresh failed: ${err?.stack ?? err}`);

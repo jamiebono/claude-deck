@@ -28,7 +28,7 @@
     {
       "UUID": "com.jamiebono.claude-deck.context",
       "Name": "Session Context",
-      "Tooltip": "How full the most recently active Claude Code session's context window is. Press to refresh.",
+      "Tooltip": "How much of the smart zone (the first 150k tokens) the most recently active Claude Code session has left. Press to refresh.",
       "Icon": "imgs/actions/context",
       "Controllers": ["Keypad"],
       "SupportedInMultiActions": false,

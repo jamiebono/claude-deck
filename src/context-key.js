@@ -1,0 +1,43 @@
+// The Session Context key: measures the session against the smart zone (ADR 0001).
+import { DIM, ORANGE, TRACK, card, clip, formatTokens, key, text } from "./render.js";
+
+/** Tokens a session can use before the model's reasoning starts to suffer. */
+export const SMART_ZONE = 150_000;
+/** Where the key turns amber, to warn before the edge of the smart zone. */
+export const SMART_ZONE_WARNING = 120_000;
+
+const GREEN = "#57AB5A";
+const AMBER = "#E3B341";
+const RED = "#E5534B";
+const BAR_W = 112;
+
+/** Context window sizes are round numbers, so show 1M rather than 1.0M. */
+const windowSize = (n) => formatTokens(n).replace(/\.0(?=\D*$)/, "");
+
+export class ContextKey {
+	#context = null;
+
+	/** Records the latest context snapshot from a stats summary. */
+	update(stats) {
+		this.#context = stats?.context ?? null;
+	}
+
+	/** The key face for the latest snapshot as an SVG data URL. */
+	face(view) {
+		const c = this.#context;
+		if (!c) return card("CONTEXT", "—", "no session", DIM);
+		const color = c.used >= SMART_ZONE ? RED : c.used >= SMART_ZONE_WARNING ? AMBER : GREEN;
+		const barW = Math.max(4, Math.round(BAR_W * Math.min(c.used / SMART_ZONE, 1)));
+		const idle = c.idleMs > 10 * 60000 ? ` · idle` : "";
+		const headline =
+			c.used >= SMART_ZONE ? `+${formatTokens(c.used - SMART_ZONE)}` : `${formatTokens(SMART_ZONE - c.used)} left`;
+		const size = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
+		return key(
+			text(72, 28, 16, ORANGE, clip(c.project || "CONTEXT", 13), 700) +
+				text(72, 74, size, "#FFFFFF", headline, 700) +
+				`<rect x="16" y="88" width="${BAR_W}" height="10" rx="5" fill="${TRACK}"/>` +
+				`<rect x="16" y="88" width="${barW}" height="10" rx="5" fill="${color}"/>` +
+				text(72, 124, 16, DIM, `${formatTokens(c.used)}/${windowSize(c.size)}${idle}`),
+		);
+	}
+}

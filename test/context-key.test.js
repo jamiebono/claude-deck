@@ -1,0 +1,104 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseLine, summarize } from "../src/stats.js";
+import { ContextKey } from "../src/context-key.js";
+
+const now = new Date(2026, 10, 30, 14, 30, 0).getTime();
+const GREEN = "#57AB5A";
+const AMBER = "#E3B341";
+const RED = "#E5534B";
+
+/** Stats for one main-conversation record using `used` context tokens. */
+function stats(used, { model = "claude-opus-5-5", session = "s1", idleMs = 0, cwd = "C:\\work\\demo" } = {}) {
+	const line = JSON.stringify({
+		type: "assistant",
+		timestamp: new Date(now - idleMs).toISOString(),
+		requestId: "r",
+		sessionId: session,
+		cwd,
+		isSidechain: false,
+		message: {
+			id: "m",
+			model,
+			usage: { input_tokens: 1, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: used - 1 },
+		},
+	});
+	return summarize([parseLine(line)], now);
+}
+
+/** Reads what a person sees on the key: texts top to bottom, and the bar. */
+function read(face) {
+	assert.match(face, /^data:image\/svg\+xml,/);
+	const svg = decodeURIComponent(face.split(",")[1]);
+	const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+	const rects = [...svg.matchAll(/<rect[^>]*?(?:width="(\d+)")[^>]*?fill="([^"]+)"/g)];
+	const bar = rects.length >= 3 ? rects[2] : null; // background, track, fill
+	return {
+		title: texts[0],
+		headline: texts[1],
+		detail: texts[2],
+		barWidth: bar ? Number(bar[1]) : null,
+		barColor: bar ? bar[2] : null,
+	};
+}
+
+function faceFor(used, opts) {
+	const key = new ContextKey();
+	key.update(stats(used, opts));
+	return read(key.face("smartZone"));
+}
+
+test("colors follow the smart zone: green, amber from 120k, red from 150k", () => {
+	assert.equal(faceFor(119_999).barColor, GREEN);
+	assert.equal(faceFor(120_000).barColor, AMBER);
+	assert.equal(faceFor(149_999).barColor, AMBER);
+	assert.equal(faceFor(150_000).barColor, RED);
+});
+
+test("the bands don't move on a 1M context window", () => {
+	const at = (used) => faceFor(used, { model: "claude-opus-5-5[1m]" }).barColor;
+	assert.equal(at(119_999), GREEN);
+	assert.equal(at(120_000), AMBER);
+	assert.equal(at(150_000), RED);
+});
+
+test("the headline shows tokens left in the smart zone, or how far over it", () => {
+	assert.equal(faceFor(112_000).headline, "38k left");
+	assert.equal(faceFor(172_000).headline, "+22k");
+	assert.equal(faceFor(150_000).headline, "+0");
+});
+
+test("the bar is scaled to the smart zone, and full once past it", () => {
+	// The bar is 112px wide when full.
+	assert.equal(faceFor(75_000).barWidth, 56);
+	assert.equal(faceFor(112_500).barWidth, 84);
+	assert.equal(faceFor(150_000).barWidth, 112);
+	assert.equal(faceFor(400_000).barWidth, 112);
+});
+
+test("the detail line shows used/context window, with the idle marker", () => {
+	assert.equal(faceFor(112_000, { model: "claude-opus-5-5[1m]" }).detail, "112k/1M");
+	assert.equal(faceFor(112_000, { idleMs: 11 * 60_000 }).detail, "112k/200k · idle");
+	assert.equal(faceFor(112_000).title, "demo");
+});
+
+test("with no context the empty state renders", () => {
+	const key = new ContextKey();
+	assert.equal(read(key.face("smartZone")).headline, "—");
+	key.update(summarize([], now));
+	const face = read(key.face("smartZone"));
+	assert.equal(face.title, "CONTEXT");
+	assert.equal(face.headline, "—");
+	assert.equal(face.detail, "no session");
+});
+
+test("an unknown or missing view falls back to the smart zone", () => {
+	const key = new ContextKey();
+	key.update(stats(112_000));
+	assert.equal(read(key.face()).headline, "38k left");
+	assert.equal(read(key.face("nonsense")).headline, "38k left");
+});
+
+test("the project name is escaped", () => {
+	assert.equal(faceFor(112_000, { cwd: "C:\a<b>" }).title, "a&lt;b&gt;");
+});
