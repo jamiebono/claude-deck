@@ -14,6 +14,9 @@ const BAR_W = 112;
 /** Context window sizes are round numbers, so show 1M rather than 1.0M. */
 const formatContextWindow = (n) => formatTokens(n).replace(/\.0(?=\D*$)/, "");
 
+/** Tokens to or past the smart zone's edge, always in k: 0k, <1k, 38k. */
+const formatDistance = (n) => (n === 0 ? "0k" : n < 1_000 ? "<1k" : formatTokens(n));
+
 export class ContextKey {
 	#context = null;
 
@@ -30,7 +33,7 @@ export class ContextKey {
 		const barW = Math.max(4, Math.round(BAR_W * Math.min(c.used / SMART_ZONE, 1)));
 		const idle = c.idleMs > 10 * 60000 ? ` · idle` : "";
 		const headline =
-			c.used >= SMART_ZONE ? `+${formatTokens(c.used - SMART_ZONE)}` : `${formatTokens(SMART_ZONE - c.used)} left`;
+			c.used >= SMART_ZONE ? `+${formatDistance(c.used - SMART_ZONE)}` : `${formatDistance(SMART_ZONE - c.used)} left`;
 		const fontSize = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
 		return key(
 			text(72, 28, 16, ORANGE, clip(c.project || "CONTEXT", 13), 700) +

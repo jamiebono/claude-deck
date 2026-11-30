@@ -30,7 +30,8 @@ function stats(used, { model = "claude-opus-5-5", session = "s1", idleMs = 0, cw
 function read(face) {
 	assert.match(face, /^data:image\/svg\+xml,/);
 	const svg = decodeURIComponent(face.split(",")[1]);
-	const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+	const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+	const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => unescape(m[1]));
 	const rects = [...svg.matchAll(/<rect[^>]*?(?:width="(\d+)")[^>]*?fill="([^"]+)"/g)];
 	const bar = rects.length >= 3 ? rects[2] : null; // background, track, fill
 	return {
@@ -66,7 +67,14 @@ test("the bands don't move on a 1M context window", () => {
 test("the headline shows tokens left in the smart zone, or how far over it", () => {
 	assert.equal(faceFor(112_000).headline, "38k left");
 	assert.equal(faceFor(172_000).headline, "+22k");
-	assert.equal(faceFor(150_000).headline, "+0");
+	assert.equal(faceFor(150_000).headline, "+0k");
+});
+
+test("under a thousand tokens either side of the edge reads as <1k", () => {
+	assert.equal(faceFor(149_001).headline, "<1k left");
+	assert.equal(faceFor(149_000).headline, "1.0k left");
+	assert.equal(faceFor(150_999).headline, "+<1k");
+	assert.equal(faceFor(151_000).headline, "+1.0k");
 });
 
 test("the bar is scaled to the smart zone, and full once past it", () => {
@@ -101,5 +109,9 @@ test("an unknown or missing view falls back to the smart zone", () => {
 });
 
 test("the project name is escaped", () => {
-	assert.equal(faceFor(112_000, { cwd: "C:\\work\\a<b>" }).title, "a&lt;b&gt;");
+	const key = new ContextKey();
+	key.update(stats(112_000, { cwd: "C:\\work\\a<b>" }));
+	const face = key.face("smartZone");
+	assert.ok(!decodeURIComponent(face.split(",")[1]).includes("a<b>"), "raw < must not reach the SVG");
+	assert.equal(read(face).title, "a<b>");
 });
