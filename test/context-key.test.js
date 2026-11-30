@@ -115,3 +115,43 @@ test("the project name is escaped", () => {
 	assert.ok(!decodeURIComponent(face.split(",")[1]).includes("a<b>"), "raw < must not reach the SVG");
 	assert.equal(read(face).title, "a<b>");
 });
+
+test("a session leaving the smart zone alerts", () => {
+	const key = new ContextKey();
+	key.update(stats(149_999));
+	assert.equal(key.update(stats(150_000)).alert, true);
+});
+
+test("switching to another session already past the smart zone doesn't alert", () => {
+	const key = new ContextKey();
+	key.update(stats(100_000, { session: "s1" }));
+	assert.equal(key.update(stats(170_000, { session: "s2" })).alert, false);
+});
+
+test("the first update after startup doesn't alert, even past the smart zone", () => {
+	assert.equal(new ContextKey().update(stats(170_000)).alert, false);
+});
+
+test("staying past the smart zone alerts only once", () => {
+	const key = new ContextKey();
+	key.update(stats(140_000));
+	assert.equal(key.update(stats(155_000)).alert, true);
+	assert.equal(key.update(stats(160_000)).alert, false);
+	assert.equal(key.update(stats(150_000)).alert, false);
+});
+
+test("dropping back into the smart zone, e.g. after /compact, and leaving again alerts again", () => {
+	const key = new ContextKey();
+	key.update(stats(140_000));
+	key.update(stats(155_000));
+	assert.equal(key.update(stats(40_000)).alert, false);
+	assert.equal(key.update(stats(150_000)).alert, true);
+});
+
+test("no context doesn't alert, and doesn't count as a crossing", () => {
+	const key = new ContextKey();
+	key.update(stats(140_000));
+	assert.equal(key.update(summarize([], now)).alert, false);
+	assert.equal(key.update(undefined).alert, false);
+	assert.equal(key.update(stats(170_000)).alert, false);
+});

@@ -20,9 +20,21 @@ const formatDistance = (n) => (n === 0 ? "0k" : n < 1_000 ? "<1k" : formatTokens
 export class ContextKey {
 	#context = null;
 
-	/** Records the latest context snapshot from a stats summary. */
+	/**
+	 * Records the latest context snapshot from a stats summary. `alert` is true
+	 * when this update is the one where the session left the smart zone.
+	 */
 	update(stats) {
-		this.#context = stats?.context ?? null;
+		const prev = this.#context;
+		const next = stats?.context ?? null;
+		this.#context = next;
+		const crossed =
+			prev !== null &&
+			next !== null &&
+			prev.sessionId === next.sessionId &&
+			prev.used < SMART_ZONE &&
+			next.used >= SMART_ZONE;
+		return { alert: crossed };
 	}
 
 	/** The key face for the latest snapshot as an SVG data URL. */
