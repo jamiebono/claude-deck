@@ -1,0 +1,47 @@
+{
+  "UUID": "com.jamiebono.claude-deck",
+  "Name": "Claude Deck",
+  "Version": "0.1.0.0",
+  "Author": "Jamie Bono",
+  "Description": "Claude Code at a glance: today's tokens, the active session's context use, and time left in the current 5-hour window.",
+  "Category": "Claude Deck",
+  "CategoryIcon": "imgs/plugin/category",
+  "Icon": "imgs/plugin/icon",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Software": { "MinimumVersion": "7.1" },
+  "Nodejs": { "Version": "24", "Debug": "enabled" },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" },
+    { "Platform": "mac", "MinimumVersion": "12" }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.jamiebono.claude-deck.today",
+      "Name": "Today's Tokens",
+      "Tooltip": "Tokens and requests Claude Code has used since midnight. Press to refresh.",
+      "Icon": "imgs/actions/today",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/actions/today", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.jamiebono.claude-deck.context",
+      "Name": "Session Context",
+      "Tooltip": "How full the most recently active Claude Code session's context window is. Press to refresh.",
+      "Icon": "imgs/actions/context",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/actions/context", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.jamiebono.claude-deck.window",
+      "Name": "5-Hour Window",
+      "Tooltip": "Estimated time left and tokens used in the current 5-hour usage window. Press to refresh.",
+      "Icon": "imgs/actions/window",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/actions/window", "ShowTitle": false }]
+    }
+  ]
+}

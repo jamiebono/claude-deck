@@ -1,0 +1,23 @@
+{
+  "name": "claude-deck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Stream Deck plugin that shows Claude Code usage at a glance",
+  "scripts": {
+    "build": "esbuild src/plugin.js --bundle --platform=node --format=esm --target=node20 --outfile=com.jamiebono.claude-deck.sdPlugin/bin/plugin.js",
+    "test": "node --test",
+    "validate": "streamdeck validate com.jamiebono.claude-deck.sdPlugin",
+    "link": "streamdeck link com.jamiebono.claude-deck.sdPlugin",
+    "restart": "streamdeck restart com.jamiebono.claude-deck",
+    "icons": "node scripts/make-icons.js"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.7"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.6",
+    "@resvg/resvg-js": "^2.6.2",
+    "esbuild": "^0.28.2"
+  }
+}
