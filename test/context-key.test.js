@@ -241,3 +241,9 @@ test("the context window setting doesn't move the smart zone colors", () => {
 		assert.equal(faceFor(150_000, {}, { contextWindow }).barColor, RED);
 	}
 });
+
+test("exactly 200k still fits a 200k context window", () => {
+	const face = windowFaceFor(200_000, {}, { contextWindow: "200k" });
+	assert.equal(face.headline, "100%");
+	assert.equal(face.detail, "200k/200k");
+});

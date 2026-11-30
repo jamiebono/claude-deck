@@ -5,6 +5,9 @@ import { DIM, ORANGE, TRACK, card, clip, formatTokens, key, text } from "./rende
 export const SMART_ZONE = 150_000;
 /** Where the key turns amber, to warn before the edge of the smart zone. */
 export const SMART_ZONE_WARNING = 120_000;
+/** The two context windows a session can have. */
+const CONTEXT_WINDOW_200K = 200_000;
+const CONTEXT_WINDOW_1M = 1_000_000;
 
 const GREEN = "#57AB5A";
 const AMBER = "#E3B341";
@@ -30,14 +33,14 @@ function smartZoneView(c) {
  */
 function contextWindowSize(c, setting) {
 	// Past 200k it can't be a 200k context window, whatever the setting says.
-	if (c.used > 200_000) return 1_000_000;
-	if (setting === "200k") return 200_000;
+	if (c.used > CONTEXT_WINDOW_200K) return CONTEXT_WINDOW_1M;
+	if (setting === "200k") return CONTEXT_WINDOW_200K;
 	// Auto trusts the transcript, which marks a 1M session only now and then.
-	if (setting === "auto") return c.model.includes("[1m]") ? 1_000_000 : 200_000;
-	return 1_000_000;
+	if (setting === "auto") return c.model.includes("[1m]") ? CONTEXT_WINDOW_1M : CONTEXT_WINDOW_200K;
+	return CONTEXT_WINDOW_1M;
 }
 
-/** Headline and bar fill (0–1+) measured against the context window. */
+/** Headline and bar fill (0–1) measured against the context window. */
 function contextWindowView(c, size) {
 	const percent = Math.min(100, Math.round((c.used / size) * 100));
 	return { headline: `${percent}%`, fill: percent / 100 };
