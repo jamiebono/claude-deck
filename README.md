@@ -36,7 +36,7 @@ Each Usage Left key shows the **usage left** on one of your Claude plan's usage 
 
 - **5-hour** (default): the limit Claude Code calls "current session".
 - **Weekly**: the weekly limit across all models.
-- **Fable**: the weekly limit that counts only the Fable model. On an account without one, the key shows `no Fable limit`.
+- **Fable**: the weekly limit that counts only the Fable model. The plugin takes it to be the report's model-specific weekly limit whose model name starts with `Fable`. On an account without one, the key shows `no Fable limit`.
 
 Each key keeps its own setting, so three keys can show the three limits side by side.
 
@@ -50,11 +50,11 @@ When a limit goes from above 10% left to 10% or below, the keys showing that lim
 claude -p "/usage" --output-format stream-json --verbose --safe-mode --no-session-persistence
 ```
 
-A read takes about two seconds and uses none of your plan. It doesn't run your hooks, connect your MCP servers, or leave a session in `claude --resume`. The plugin looks for `claude` on the PATH, then in `~/.local/bin`. It needs Claude Code logged in with a Claude subscription; an API key has no usage limits to report. Anthropic labels the report experimental, so a Claude Code update can break this key.
+A read takes about two seconds and uses none of your plan. It doesn't run your hooks, connect your MCP servers, or leave a session in `claude --resume`. The plugin looks for `claude` on the PATH, then in `~/.local/bin`. On Windows that means `claude.exe`, which the native installer provides; an npm install's `claude.cmd` isn't found. It needs Claude Code logged in with a Claude subscription; an API key has no usage limits to report. Anthropic labels the report experimental, so a Claude Code update can break this key.
 
-**When it reads.** Every 5 minutes while at least one Usage Left key is on the deck, and as soon as one appears if the last read is 5 minutes old or there hasn't been one. Pressing a Usage Left key reads straight away, but never within 30 seconds of the previous read; inside that time a press redraws the last figures. The plugin never runs two reads at once and never reads while no Usage Left key is visible.
+**When it reads.** Every 5 minutes while at least one Usage Left key is on the deck, and as soon as the first one appears. Pressing a Usage Left key reads straight away. A press or a first key appearing never starts a read within 30 seconds of the previous one, whatever started that one; inside that time the keys redraw from the last figures. The plugin never runs two reads at once and never reads while no Usage Left key is visible.
 
-**When a read fails.** The key keeps its last figure. Once that figure is more than 15 minutes old the headline and bar turn grey and the bottom line shows its age (`stale · 20m`). Once its reset time has passed with no fresh read, the figure is known to be wrong, so the key shows `—` and `no data`, which is also what it shows before the first good read. The key's Property Inspector says why the latest read failed: Claude Code wasn't found, it didn't finish within 30 seconds or exited with an error, or it reported no usage limits.
+**When a read fails.** The key keeps its last figure. Once that figure is more than 15 minutes old the headline and bar turn grey and the bottom line shows its age (`stale · 20m`). Once a figure's reset time has passed it is known to be wrong, so the key shows `—` and `no data` until a read brings a figure for the new usage window. That happens briefly after every reset, for up to 5 minutes or until you press the key. The key also shows `no data` before the first good read. The key's Property Inspector says why the latest read failed: Claude Code wasn't found, it didn't finish within 30 seconds or exited with an error, or it reported no usage limits.
 
 Only Windows has been tested. The code is written for macOS too.
 

@@ -1,7 +1,12 @@
 // Reads the report Claude Code prints for a `/usage` prompt. This is the only
 // code that knows the report's shape, which Anthropic labels experimental
 // (ADR 0004).
-const MINUTE_MS = 60_000;
+/**
+ * Reset times are rounded to this. They carry fractional seconds that differ
+ * from row to row and read to read, and two readings of one usage window have
+ * to compare equal.
+ */
+const RESET_ROUNDING_MS = 60 * 1000;
 
 /** The report's `kind` for each usage limit that isn't tied to one model. */
 const LIMIT_BY_KIND = { session: "fiveHour", weekly_all: "weekly" };
@@ -12,10 +17,10 @@ const LIMIT_BY_KIND = { session: "fiveHour", weekly_all: "weekly" };
  * picks the Fable limit out of the model-specific weekly ones.
  */
 function limitOf(row) {
-	if (row.kind === "weekly_scoped") {
+	if (row?.kind === "weekly_scoped") {
 		return String(row.scope?.model?.display_name ?? "").startsWith("Fable") ? "fable" : null;
 	}
-	return LIMIT_BY_KIND[row.kind] ?? null;
+	return LIMIT_BY_KIND[row?.kind] ?? null;
 }
 
 /**
@@ -26,9 +31,7 @@ function limitOf(row) {
 function figure(row) {
 	if (!Number.isFinite(row.percent)) return null;
 	const left = Math.min(100, Math.max(0, Math.round(100 - row.percent)));
-	// Reset times carry fractional seconds that differ from row to row and read
-	// to read, so they're rounded to the minute.
-	const reset = Math.round(Date.parse(row.resets_at) / MINUTE_MS) * MINUTE_MS;
+	const reset = Math.round(Date.parse(row.resets_at) / RESET_ROUNDING_MS) * RESET_ROUNDING_MS;
 	return { left, resetsAt: Number.isNaN(reset) ? null : reset };
 }
 

@@ -141,13 +141,21 @@ test("once a figure's reset time passes with no fresh read, the key shows no dat
 	assert.deepEqual([at(HOUR).headline, at(HOUR).detail], ["—", "no data"]);
 });
 
-test("a read taken after the reset time it reports is still a fresh read", () => {
-	// The report can lag a usage window that has just ended. The figure came
-	// from a fresh read, so it's shown, but its reset time means nothing now.
+test("a read that reports a reset time already past has nothing current to show", () => {
+	// The report can lag a usage window that has just ended. Its figure belongs
+	// to that ended window, so it isn't shown.
 	const key = new UsageKey();
-	key.update(reading({ fiveHour: { left: 100, resetsAt: now - MINUTE } }, now));
-	const face = read(key.face({}, now + MINUTE));
-	assert.deepEqual([face.headline, face.detail], ["100%", ""]);
+	key.update(reading({ fiveHour: { left: 3, resetsAt: now - MINUTE } }, now));
+	const face = read(key.face({}, now));
+	assert.deepEqual([face.headline, face.detail], ["—", "no data"]);
+});
+
+test("the last half minute before a reset is a day away still reads as a weekday", () => {
+	// A countdown rounds to the minute, and this one would round to 24h 00m.
+	const key = new UsageKey();
+	key.update(reading({ weekly: { left: 79, resetsAt: now + 24 * 60 * MINUTE } }));
+	assert.equal(read(key.face({ limit: "weekly" }, now + 20_000)).detail, "Tue 10:16");
+	assert.equal(read(key.face({ limit: "weekly" }, now + 40_000)).detail, "23h 59m");
 });
 
 /** Feeds a key one read after another and returns the alerts each raised. */
@@ -177,7 +185,7 @@ test("a new usage window clears the red without alerting, and can alert again la
 	const key = new UsageKey();
 	key.update(reading({ fiveHour: figure(15, HOUR) }));
 	assert.deepEqual(key.update(reading({ fiveHour: figure(5, HOUR) })).alerts, ["fiveHour"]);
-	// The next usage window: a later reset time and a fresh allowance.
+	// The next usage window: a later reset time, and nothing used yet.
 	assert.deepEqual(key.update(reading({ fiveHour: figure(100, 6 * HOUR) })).alerts, []);
 	assert.equal(read(key.face({}, now)).barColor, GREEN);
 	assert.deepEqual(key.update(reading({ fiveHour: figure(9, 6 * HOUR) })).alerts, ["fiveHour"]);

@@ -68,3 +68,12 @@ test("usage left is a whole percent between 0 and 100", () => {
 	assert.equal(left(104), 0);
 	assert.equal(left(-3), 100);
 });
+
+test("rows that aren't what the report promises are skipped, not thrown on", () => {
+	const limits = [null, "session", {}, { kind: "session" }, row("weekly_all", 20)];
+	assert.deepEqual(parseUsageReport(output({ limits })), {
+		fiveHour: null,
+		weekly: { left: 80, resetsAt: Date.parse("2026-12-09T16:00:00-05:00") },
+		fable: null,
+	});
+});

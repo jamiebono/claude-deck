@@ -82,10 +82,20 @@ class StatKey extends SingletonAction {
  * transcripts, so it reads them on its own schedule (ADR 0004).
  */
 class UsageAction extends StatKey {
-	/** A key coming into view reads straight away if a read is due, without waiting for the next refresh. */
+	/** The IDs of the Usage Left keys on the deck right now. */
+	#shown = new Set();
+
+	/** The first key to come into view asks for fresh figures; later ones read only if a read is due. */
 	async onWillAppear(ev) {
+		const first = this.#shown.size === 0;
+		this.#shown.add(ev.action.id);
 		await super.onWillAppear(ev);
-		await readUsage();
+		await readUsage({ forced: first });
+	}
+
+	onWillDisappear(ev) {
+		this.#shown.delete(ev.action.id);
+		super.onWillDisappear(ev);
 	}
 
 	/** A press asks for fresh figures before the usual refresh. */

@@ -14,5 +14,5 @@ The research behind this, including a live read on 2026-12-07 that returned all 
 ## Consequences
 
 - Every read starts a Claude Code process, so the plugin polls sparingly. The endpoint behind the report has a rate limit of its own that isn't documented.
-- The report's shape can change without notice. The code that reads it should be the only code that knows its shape, and a key must show that it has no figure, not a stale or invented one, when a read fails.
+- The report's shape can change without notice. The code that reads it should be the only code that knows its shape. When reads fail, a key never invents a figure: it marks the last real one as stale, and drops it once that figure's usage window has ended.
 - Anthropic's Agent SDK terms restrict third-party products from offering claude.ai rate limits without approval. This is a personal tool; check with Anthropic before publishing it.
