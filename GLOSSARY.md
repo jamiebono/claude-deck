@@ -11,6 +11,29 @@ One Claude Code conversation, identified by its session ID. Its main conversatio
 The name Claude Code gives a session: the one set with `/rename`, or else the one Claude Code generates. Titles are not unique; two sessions can share one.
 _Avoid_: Session name, label
 
+**Usage limit**:
+The cap a Claude plan puts on how much an account can use within one usage window. It is account-wide: it counts every Claude app and every machine, not only Claude Code here.
+_Avoid_: Rate limit, quota, allowance
+
+**5-hour limit**:
+The usage limit over a five-hour usage window. Claude Code calls it the "current session" limit, but it has nothing to do with a session as defined here.
+_Avoid_: Session limit
+
+**Weekly limit**:
+The usage limit over a weekly usage window, counting every model.
+
+**Fable limit**:
+A second weekly usage limit that counts only use of the Fable model. Not every plan has one.
+_Avoid_: Model limit, scoped limit
+
+**Usage window**:
+The period one usage limit covers: five hours or a week. The usage limit resets when it ends.
+_Avoid_: Block, billing period
+
+**Usage left**:
+The share of a usage limit not yet used in its current usage window, as a percentage. 100% is a fresh usage window; 0% means the limit has been reached.
+_Avoid_: Usage remaining, headroom, budget
+
 **Context window**:
 The most tokens a session's model can hold at once (200k or 1M).
 _Avoid_: Context size, max context

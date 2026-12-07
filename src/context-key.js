@@ -1,5 +1,5 @@
 // The Session Context key: measures the session against the smart zone (ADR 0001).
-import { DIM, ORANGE, TRACK, card, clip, formatTokens, key, text } from "./render.js";
+import { AMBER, DIM, GREEN, ORANGE, RED, TRACK, card, clip, formatTokens, key, text } from "./render.js";
 
 /** Tokens a session can use before the model's reasoning starts to suffer. */
 export const SMART_ZONE = 150_000;
@@ -9,9 +9,6 @@ export const SMART_ZONE_WARNING = 120_000;
 const CONTEXT_WINDOW_200K = 200_000;
 const CONTEXT_WINDOW_1M = 1_000_000;
 
-const GREEN = "#57AB5A";
-const AMBER = "#E3B341";
-const RED = "#E5534B";
 const BAR_W = 112;
 
 /** Context window sizes are round numbers, so show 1M rather than 1.0M. */

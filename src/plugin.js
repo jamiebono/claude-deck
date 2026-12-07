@@ -2,6 +2,9 @@ import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import { TranscriptReader } from "./stats.js";
 import { renderToday, renderWindow } from "./render.js";
 import { ContextKey } from "./context-key.js";
+import { UsageKey, shownLimit } from "./usage-key.js";
+import { UsageReader } from "./usage-reader.js";
+import { launchClaude } from "./claude.js";
 
 const REFRESH_MS = 15_000;
 const reader = new TranscriptReader();
@@ -34,10 +37,15 @@ class StatKey extends SingletonAction {
 		}
 	}
 
-	/** Flashes the Stream Deck alert on every key of this action. */
-	async alert() {
+	/** Whether any of this action's keys is on the deck right now. */
+	get visible() {
+		return [...this.actions].length > 0;
+	}
+
+	/** Flashes the Stream Deck alert on this action's keys: all of them, or those whose settings `match`. */
+	async alert(match = () => true) {
 		for (const action of this.actions) {
-			if (action.isKey()) await action.showAlert();
+			if (action.isKey() && match(this.#settings.get(action.id) ?? {})) await action.showAlert();
 		}
 	}
 
@@ -69,18 +77,77 @@ class StatKey extends SingletonAction {
 	}
 }
 
+/**
+ * The Usage Left action. Its figures come from Claude Code, not from the
+ * transcripts, so it reads them on its own schedule (ADR 0004).
+ */
+class UsageAction extends StatKey {
+	/** A key coming into view reads straight away if a read is due, without waiting for the next refresh. */
+	async onWillAppear(ev) {
+		await super.onWillAppear(ev);
+		await readUsage();
+	}
+
+	/** A press asks for fresh figures before the usual refresh. */
+	async onKeyDown(ev) {
+		await readUsage({ forced: true });
+		await super.onKeyDown(ev);
+	}
+
+	onPropertyInspectorDidAppear() {
+		return sendUsageStatus();
+	}
+}
+
+const usageReader = new UsageReader({ launch: launchClaude });
+const usageKey = new UsageKey();
+const usageAction = new UsageAction("com.jamiebono.claude-deck.usage", (_, settings) => usageKey.face(settings));
+let loggedFailure = null;
+
+/**
+ * Gets usage left from Claude Code if a read is due (or allowed, when a key
+ * press forces one), then redraws the Usage Left keys and flashes those whose
+ * limit just ran low.
+ */
+async function readUsage({ forced = false } = {}) {
+	try {
+		await (forced ? usageReader.force() : usageReader.poll());
+		if (usageReader.failure !== loggedFailure) {
+			loggedFailure = usageReader.failure;
+			streamDeck.logger.info(loggedFailure ? `usage read failed: ${loggedFailure}` : "usage read ok");
+		}
+		const { alerts } = usageKey.update(usageReader.latest);
+		await Promise.all([
+			usageAction.draw(),
+			alerts.length > 0 && usageAction.alert((settings) => alerts.includes(shownLimit(settings))),
+			sendUsageStatus(),
+		]);
+	} catch (err) {
+		streamDeck.logger.error(`usage read failed: ${err?.stack ?? err}`);
+	}
+}
+
+/** Tells an open Usage Left settings page why the latest read failed, if it did. */
+async function sendUsageStatus() {
+	if (streamDeck.ui.action?.manifestId !== usageAction.manifestId) return;
+	await streamDeck.ui.sendToPropertyInspector({ failure: usageReader.failure });
+}
+
 const contextKey = new ContextKey();
 const contextAction = new StatKey("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings));
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
 	contextAction,
 	new StatKey("com.jamiebono.claude-deck.window", renderWindow),
+	usageAction,
 ];
 
 async function refresh() {
 	if (busy) return;
 	busy = true;
 	try {
+		// Not awaited: starting Claude Code takes seconds, and the other keys shouldn't wait for it.
+		if (usageAction.visible) readUsage();
 		latest = await reader.read();
 		const { alert: leftSmartZone } = contextKey.update(latest);
 		// Alert alongside the draws so a failed draw can't swallow the one-off alert.
@@ -99,7 +166,7 @@ function ensureTimer() {
 }
 
 function stopTimerIfHidden() {
-	const visible = keys.some((k) => [...k.actions].length > 0);
+	const visible = keys.some((k) => k.visible);
 	if (!visible && timer) {
 		clearInterval(timer);
 		timer = null;
