@@ -1,5 +1,5 @@
 // The Session Context key: measures the session against the smart zone (ADR 0001).
-import { DIM, ORANGE, TRACK, card, clip, formatTokens, key, text } from "./render.js";
+import { AMBER, DIM, GREEN, RED, card, clip, formatTokens, gauge } from "./render.js";
 
 /** Tokens a session can use before the model's reasoning starts to suffer. */
 export const SMART_ZONE = 150_000;
@@ -9,10 +9,6 @@ export const SMART_ZONE_WARNING = 120_000;
 const CONTEXT_WINDOW_200K = 200_000;
 const CONTEXT_WINDOW_1M = 1_000_000;
 
-const GREEN = "#57AB5A";
-const AMBER = "#E3B341";
-const RED = "#E5534B";
-const BAR_W = 112;
 
 /** Context window sizes are round numbers, so show 1M rather than 1.0M. */
 const formatContextWindow = (n) => formatTokens(n).replace(/\.0(?=\D*$)/, "");
@@ -82,15 +78,13 @@ export class ContextKey {
 		const color = c.used >= SMART_ZONE ? RED : c.used >= SMART_ZONE_WARNING ? AMBER : GREEN;
 		const size = contextWindowSize(c, contextWindow);
 		const { headline, fill } = view === "contextWindow" ? contextWindowView(c, size) : smartZoneView(c);
-		const barW = Math.max(4, Math.round(BAR_W * Math.min(fill, 1)));
 		const idle = c.idleMs > 10 * 60000 ? ` · idle` : "";
-		const fontSize = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
-		return key(
-			text(72, 28, 16, ORANGE, clip(c.project || "CONTEXT", 13), 700) +
-				text(72, 74, fontSize, "#FFFFFF", headline, 700) +
-				`<rect x="16" y="88" width="${BAR_W}" height="10" rx="5" fill="${TRACK}"/>` +
-				`<rect x="16" y="88" width="${barW}" height="10" rx="5" fill="${color}"/>` +
-				text(72, 124, 16, DIM, `${formatTokens(c.used)}/${formatContextWindow(size)}${idle}`),
-		);
+		return gauge({
+			label: clip(c.project || "CONTEXT", 13),
+			headline,
+			fill,
+			barColor: color,
+			detail: `${formatTokens(c.used)}/${formatContextWindow(size)}${idle}`,
+		});
 	}
 }

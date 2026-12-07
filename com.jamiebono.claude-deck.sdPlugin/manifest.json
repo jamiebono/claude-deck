@@ -3,7 +3,7 @@
   "Name": "Claude Deck",
   "Version": "0.1.0.0",
   "Author": "Jamie Bono",
-  "Description": "Claude Code at a glance: today's tokens, how much of the smart zone (the first 150k tokens of context) the active session has left, and time left in the current 5-hour window.",
+  "Description": "Claude Code at a glance: today's tokens, how much of the smart zone (the first 150k tokens of context) the active session has left, time left in the current 5-hour window, and how much of your plan's usage limits is left.",
   "Category": "Claude Deck",
   "CategoryIcon": "imgs/plugin/category",
   "Icon": "imgs/plugin/icon",
@@ -43,6 +43,16 @@
       "Controllers": ["Keypad"],
       "SupportedInMultiActions": false,
       "States": [{ "Image": "imgs/actions/window", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.jamiebono.claude-deck.usage",
+      "Name": "Usage Left",
+      "Tooltip": "How much of a usage limit (5-hour, weekly or Fable, chosen with the Limit setting) your Claude plan has left, and when it resets. Read from Claude Code every 5 minutes. Press to read now.",
+      "Icon": "imgs/actions/usage",
+      "PropertyInspectorPath": "ui/usage.html",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/actions/usage", "ShowTitle": false }]
     }
   ]
 }

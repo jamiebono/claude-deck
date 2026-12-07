@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseLine, summarize } from "../src/stats.js";
 import { ContextKey } from "../src/context-key.js";
+import { read } from "./read-face.js";
 
 const now = new Date(2026, 10, 30, 14, 30, 0).getTime();
 const GREEN = "#57AB5A";
@@ -24,23 +25,6 @@ function stats(used, { model = "claude-opus-5-5", session = "s1", idleMs = 0, cw
 		},
 	});
 	return summarize([parseLine(line)], now);
-}
-
-/** Reads what a person sees on the key: texts top to bottom, and the bar. */
-function read(face) {
-	assert.match(face, /^data:image\/svg\+xml,/);
-	const svg = decodeURIComponent(face.split(",")[1]);
-	const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-	const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => unescape(m[1]));
-	const rects = [...svg.matchAll(/<rect[^>]*?(?:width="(\d+)")[^>]*?fill="([^"]+)"/g)];
-	const bar = rects.length >= 3 ? rects[2] : null; // background, track, fill
-	return {
-		title: texts[0],
-		headline: texts[1],
-		detail: texts[2],
-		barWidth: bar ? Number(bar[1]) : null,
-		barColor: bar ? bar[2] : null,
-	};
 }
 
 function faceFor(used, opts, settings = {}) {

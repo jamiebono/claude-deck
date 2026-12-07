@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8" />
+	<title>Usage Left</title>
+	<style>
+		body {
+			margin: 0;
+			padding: 8px 12px;
+			background: #2d2d2d;
+			color: #d8d8d8;
+			font: 9pt "Segoe UI", -apple-system, Helvetica, Arial, sans-serif;
+		}
+		.row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+		label { flex: 0 0 90px; text-align: right; color: #969696; }
+		select {
+			flex: 1;
+			background: #3d3d3d;
+			color: #d8d8d8;
+			border: none;
+			border-radius: 3px;
+			padding: 4px;
+			font: inherit;
+		}
+		p { margin: 0 0 8px 98px; color: #969696; line-height: 1.4; }
+		#failure { color: #e3b341; }
+	</style>
+</head>
+<body>
+	<div class="row">
+		<label for="limit">Limit</label>
+		<select id="limit">
+			<option value="fiveHour">5-hour</option>
+			<option value="weekly">Weekly</option>
+			<option value="fable">Fable</option>
+		</select>
+	</div>
+	<p>The usage limit this key shows. The figures come from Claude Code's /usage report, read every 5 minutes while the key is on the deck. Press the key to read now.</p>
+	<p id="failure" hidden></p>
+
+	<script>
+		// Why the plugin's latest read of the report failed, as the plugin names it.
+		const FAILURES = {
+			notFound: "Claude Code wasn't found. The plugin looks for claude (claude.exe on Windows) on the PATH, then in .local/bin in your home folder.",
+			failed: "The last read failed: Claude Code didn't finish. The key keeps its last figure and tries again within 5 minutes.",
+			noLimits: "Claude Code ran but reported no usage limits. They come with a Claude subscription login; an API key has none.",
+		};
+
+		// Stream Deck calls this when it opens the Property Inspector. This page only
+		// talks to Stream Deck on localhost.
+		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionInfo) {
+			const settings = JSON.parse(actionInfo).payload.settings ?? {};
+			const limit = document.getElementById("limit");
+			limit.value = ["weekly", "fable"].includes(settings.limit) ? settings.limit : "fiveHour";
+
+			const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+			socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+			limit.addEventListener("change", () => {
+				settings.limit = limit.value;
+				socket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: settings }));
+			});
+
+			// The plugin says how its latest read went when this page opens and after each read.
+			const failure = document.getElementById("failure");
+			socket.onmessage = (message) => {
+				const { event, payload } = JSON.parse(message.data);
+				if (event !== "sendToPropertyInspector") return;
+				failure.textContent = FAILURES[payload?.failure] ?? "";
+				failure.hidden = !failure.textContent;
+			};
+		}
+	</script>
+</body>
+</html>

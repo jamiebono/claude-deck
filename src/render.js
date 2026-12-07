@@ -3,6 +3,9 @@ export const ORANGE = "#D97757";
 const BG = "#1F1E1D";
 export const DIM = "#9B9893";
 export const TRACK = "#3A3836";
+export const GREEN = "#57AB5A";
+export const AMBER = "#E3B341";
+export const RED = "#E5534B";
 const FONT = "Segoe UI, Helvetica, Arial, sans-serif";
 
 export function formatTokens(n) {
@@ -38,6 +41,25 @@ export function card(label, value, detail, valueColor = "#FFFFFF") {
 		text(72, 30, 17, ORANGE, label, 700) +
 			text(72, 86, size, valueColor, value, 700) +
 			text(72, 122, 17, DIM, detail),
+	);
+}
+
+/** Width of a full bar on a gauge face, in pixels. */
+const BAR_W = 112;
+
+/**
+ * A label on top, a headline, a bar filled to `fill` (0 to 1) and a detail
+ * line. An empty bar keeps a sliver so its color still shows.
+ */
+export function gauge({ label, headline, headlineColor = "#FFFFFF", fill, barColor, detail }) {
+	const barW = Math.max(4, Math.round(BAR_W * Math.min(Math.max(fill, 0), 1)));
+	const size = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
+	return key(
+		text(72, 28, 16, ORANGE, label, 700) +
+			text(72, 74, size, headlineColor, headline, 700) +
+			`<rect x="16" y="88" width="${BAR_W}" height="10" rx="5" fill="${TRACK}"/>` +
+			`<rect x="16" y="88" width="${barW}" height="10" rx="5" fill="${barColor}"/>` +
+			text(72, 124, 16, DIM, detail),
 	);
 }
 

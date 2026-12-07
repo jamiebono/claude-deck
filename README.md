@@ -1,14 +1,15 @@
 # Claude Deck
 
-A small Stream Deck plugin that shows Claude Code usage at a glance. It reads Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never calls the network.
+A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. The fourth, Usage Left, asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic.
 
 | Key | Shows |
 | --- | --- |
 | **Today's Tokens** | Total tokens since local midnight (input + output + cache), with request and output-token counts |
 | **Session Context** | How much of the smart zone the most recently active session has left (e.g. `38k left`, or `+22k` once past it), with its project folder, tokens used out of the context window, and a bar |
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
+| **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains and the time the limit resets |
 
-The keys refresh every 15 seconds, and pressing any key refreshes them immediately.
+The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left).
 
 The **smart zone** is the first 150k tokens of a session's context, where the model still reasons well ([ADR 0001](docs/adr/0001-smart-zone-drives-context-warning.md)). The Session Context bar fills up to 150k and is green below 120k, amber from 120k, and red from 150k, whatever the context window's size. Past 150k the bar stays full and red. When the session crosses 150k, every Session Context key flashes the Stream Deck alert once. It flashes again only if the same session drops back under 150k (e.g. after `/compact`) and crosses again; starting the plugin, or switching to a session that's already past 150k, doesn't alert.
 
@@ -27,7 +28,35 @@ Each Session Context key also has a **Context window** setting, because Claude C
 
 Whatever the setting, a session past 200k is measured against 1M. The setting changes only the percent and the `used/context window` line. The smart zone colors and alert don't depend on it.
 
-The 5-hour window is an estimate, worked out the same way as `ccusage`: a window starts at the hour of its first message and lasts 5 hours. Anthropic's real plan-limit accounting isn't available locally.
+The 5-hour window is an estimate, worked out the same way as `ccusage`: a window starts at the hour of its first message and lasts 5 hours. It needs no setup and counts only this machine's Claude Code. For Anthropic's own figures, use the Usage Left key; its reset time is the real one, and the two can disagree.
+
+## Usage Left
+
+Each Usage Left key shows the **usage left** on one of your Claude plan's usage limits: 100% is a fresh usage window and 0% means the limit has been reached. These are Anthropic's figures for your whole account, so they also count claude.ai and Claude Code on other machines. Each key has a **Limit** setting in its Property Inspector:
+
+- **5-hour** (default): the limit Claude Code calls "current session".
+- **Weekly**: the weekly limit across all models.
+- **Fable**: the weekly limit that counts only the Fable model. The plugin takes it to be the report's model-specific weekly limit whose model name starts with `Fable`. On an account without one, the key shows `no Fable limit`.
+
+Each key keeps its own setting, so three keys can show the three limits side by side.
+
+The face has the limit's name (`5H LEFT`, `WEEK LEFT` or `FABLE LEFT`), the percent left, a bar filled to that percent, and when the limit resets: a countdown when that's under 24 hours away (`2h 14m`), otherwise a weekday and local time (`Thu 09:00`). The bar is green above 25% left, amber from 25% down, and red from 10% down, on all three limits. At 0% the key shows `0%` in red with the reset time; it doesn't show whether extra usage (paid credits) is covering you.
+
+When a limit goes from above 10% left to 10% or below, the keys showing that limit flash the Stream Deck alert once. They compare two readings of the same usage window, so starting the plugin with a limit already low doesn't alert, and neither does a new usage window, which just clears the color.
+
+**Where the figures come from.** The plugin runs Claude Code in the background and reads its `/usage` report ([ADR 0004](docs/adr/0004-usage-left-reads-the-usage-report.md)):
+
+```
+claude -p "/usage" --output-format stream-json --verbose --safe-mode --no-session-persistence
+```
+
+A read takes about two seconds and uses none of your plan. It doesn't run your hooks, connect your MCP servers, or leave a session in `claude --resume`. The plugin looks for `claude` on the PATH, then in `~/.local/bin`. On Windows that means `claude.exe`, which the native installer provides; an npm install's `claude.cmd` isn't found. It needs Claude Code logged in with a Claude subscription; an API key has no usage limits to report. Anthropic labels the report experimental, so a Claude Code update can break this key.
+
+**When it reads.** Every 5 minutes while at least one Usage Left key is on the deck, and as soon as the first one appears. Pressing a Usage Left key reads straight away. A press or a first key appearing never starts a read within 30 seconds of the previous one, whatever started that one; inside that time the keys redraw from the last figures. The plugin never runs two reads at once and never reads while no Usage Left key is visible.
+
+**When a read fails.** The key keeps its last figure. Once that figure is more than 15 minutes old the headline and bar turn grey and the bottom line shows its age (`stale · 20m`). Once a figure's reset time has passed it is known to be wrong, so the key shows `—` and `no data` until a read brings a figure for the new usage window. That happens briefly after every reset, for up to 5 minutes or until you press the key. The key also shows `no data` before the first good read. The key's Property Inspector says why the latest read failed: Claude Code wasn't found, it didn't finish within 30 seconds or exited with an error, or it reported no usage limits.
+
+Only Windows has been tested. The code is written for macOS too.
 
 ## Develop
 

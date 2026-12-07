@@ -1,0 +1,19 @@
+import assert from "node:assert/strict";
+
+/** Reads what a person sees on a key face: texts top to bottom, and the bar. */
+export function read(face) {
+	assert.match(face, /^data:image\/svg\+xml,/);
+	const svg = decodeURIComponent(face.split(",")[1]);
+	const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+	const texts = [...svg.matchAll(/<text[^>]*fill="([^"]+)"[^>]*>([^<]*)<\/text>/g)];
+	const rects = [...svg.matchAll(/<rect[^>]*?(?:width="(\d+)")[^>]*?fill="([^"]+)"/g)];
+	const bar = rects.length >= 3 ? rects[2] : null; // background, track, fill
+	return {
+		title: texts[0] && unescape(texts[0][2]),
+		headline: texts[1] && unescape(texts[1][2]),
+		headlineColor: texts[1]?.[1],
+		detail: texts[2] && unescape(texts[2][2]),
+		barWidth: bar ? Number(bar[1]) : null,
+		barColor: bar ? bar[2] : null,
+	};
+}

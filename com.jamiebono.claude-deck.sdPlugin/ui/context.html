@@ -46,8 +46,8 @@
 	<p>Claude Code rarely records a session's context window, so pick yours. Auto guesses 200k unless the model ID says 1M. Past 200k it's always 1M.</p>
 
 	<script>
-		// Stream Deck calls this when it opens the Property Inspector. The plugin itself
-		// never touches the network; this page only talks to Stream Deck on localhost.
+		// Stream Deck calls this when it opens the Property Inspector. This page only
+		// talks to Stream Deck on localhost.
 		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionInfo) {
 			// One settings object for every field, so saving one keeps the others.
 			const settings = JSON.parse(actionInfo).payload.settings ?? {};
