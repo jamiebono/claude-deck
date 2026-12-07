@@ -1,0 +1,36 @@
+name: Bug report
+description: A key shows something wrong, or the plugin misbehaves.
+labels: [needs-triage]
+body:
+  - type: dropdown
+    id: key
+    attributes:
+      label: Which key?
+      options: [Today's Tokens, Session Context, 5-Hour Window, Usage Left, More than one, Installing or loading the plugin]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: What the key showed (a screenshot helps) and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: OS, Stream Deck app, Claude Deck and Claude Code (`claude --version`).
+      placeholder: Windows 11, Stream Deck 7.1, Claude Deck 0.1.0, Claude Code 2.x
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or the Usage Left failure reason
+      description: Remove anything private first.
+      render: text

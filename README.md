@@ -106,3 +106,13 @@ npm run screenshots # re-renders the README's key images in docs/images
 ```
 
 A newly linked plugin appears only after the Stream Deck app is restarted.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Jamie Bono
+
+Claude Deck is an independent project. It is not made, endorsed or supported by Anthropic or Elgato. Claude and Claude Code are trademarks of Anthropic, and Stream Deck is a trademark of Elgato.
