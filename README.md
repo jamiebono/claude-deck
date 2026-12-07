@@ -2,6 +2,8 @@
 
 A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. The fourth, Usage Left, asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic.
 
+![The four keys: Today's Tokens, Session Context, 5-Hour Window and Usage Left](docs/images/keys.png)
+
 | Key | Shows |
 | --- | --- |
 | **Today's Tokens** | Total tokens since local midnight (input + output + cache), with request and output-token counts |
@@ -10,6 +12,31 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains and the time the limit resets |
 
 The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left).
+
+## Install
+
+You need:
+
+- A Stream Deck and the Stream Deck app, version 7.1 or later.
+- Claude Code, used on the same computer. The first three keys only read the transcripts it writes.
+- For the Usage Left key: Claude Code from the native installer, logged in with a Claude subscription. See [Usage Left](#usage-left) for why.
+
+Only Windows has been tested. The code is written for macOS too.
+
+To install:
+
+1. Download `Claude-Deck-<version>.streamDeckPlugin` from the [latest release](https://github.com/jamiebono/claude-deck/releases/latest).
+2. Double-click the file. The Stream Deck app opens and asks to install Claude Deck.
+3. In the Stream Deck app, find the **Claude Deck** category in the list of actions on the right, and drag each key you want onto your deck.
+4. Click a Session Context or Usage Left key on the canvas to see its settings below it.
+
+To update, install the newer release's file the same way; your keys and their settings stay. To uninstall, open the Stream Deck app's **Preferences**, go to **Plugins**, select Claude Deck and remove it.
+
+**If a key shows nothing yet:** Today's Tokens (`no data`) and Session Context (`no session`) wait for Claude Code to write a transcript, so use Claude Code once; 5-Hour Window shows `idle` until a window starts. If Usage Left shows `no data`, click the key on the canvas: its settings say why the latest read failed.
+
+## Session Context
+
+![Session Context with 38k left (green), 19k left (amber), 22k past the smart zone (red), and the Context window view at 13%](docs/images/session-context.png)
 
 The **smart zone** is the first 150k tokens of a session's context, where the model still reasons well ([ADR 0001](docs/adr/0001-smart-zone-drives-context-warning.md)). The Session Context bar fills up to 150k and is green below 120k, amber from 120k, and red from 150k, whatever the context window's size. Past 150k the bar stays full and red. When the session crosses 150k, every Session Context key flashes the Stream Deck alert once. It flashes again only if the same session drops back under 150k (e.g. after `/compact`) and crosses again; starting the plugin, or switching to a session that's already past 150k, doesn't alert.
 
@@ -28,9 +55,13 @@ Each Session Context key also has a **Context window** setting, because Claude C
 
 Whatever the setting, a session past 200k is measured against 1M. The setting changes only the percent and the `used/context window` line. The smart zone colors and alert don't depend on it.
 
+## 5-Hour Window
+
 The 5-hour window is an estimate, worked out the same way as `ccusage`: a window starts at the hour of its first message and lasts 5 hours. It needs no setup and counts only this machine's Claude Code. For Anthropic's own figures, use the Usage Left key; its reset time is the real one, and the two can disagree.
 
 ## Usage Left
+
+![Usage Left keys for the 5-hour limit at 84% (green), the weekly limit at 22% (amber), and the Fable limit at 7% (red)](docs/images/usage-left.png)
 
 Each Usage Left key shows the **usage left** on one of your Claude plan's usage limits: 100% is a fresh usage window and 0% means the limit has been reached. These are Anthropic's figures for your whole account, so they also count claude.ai and Claude Code on other machines. Each key has a **Limit** setting in its Property Inspector:
 
@@ -58,8 +89,6 @@ A read takes about two seconds and uses none of your plan. It doesn't run your h
 
 That last one happens to a healthy setup. Claude Code now and then returns its report with the list of limits empty (nearly half of fresh reads when this was written), and gives the same answer to every read on the machine for the next minute. So after such a read the plugin reads again 65 seconds later instead of 5 minutes later, up to three times in a row, and the key keeps its last figure meanwhile. An API key login gets the same empty report every time, since it has no usage limits.
 
-Only Windows has been tested. The code is written for macOS too.
-
 ## Develop
 
 Requires Node 24+ and Stream Deck 7.1+.
@@ -73,6 +102,7 @@ npm run restart    # reloads the plugin after a rebuild
 npm run validate   # checks the manifest
 npm run icons      # re-renders the PNG plugin icon from icon.svg
 npm run pack       # checks, then writes dist/Claude-Deck-<version>.streamDeckPlugin to share
+npm run screenshots # re-renders the README's key images in docs/images
 ```
 
 A newly linked plugin appears only after the Stream Deck app is restarted.

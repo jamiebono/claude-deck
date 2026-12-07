@@ -1,0 +1,73 @@
+// Renders the README's key images into docs/images from sample figures, using the
+// plugin's own drawing code, so the pictures match what the keys draw.
+import { mkdir, writeFile } from "node:fs/promises";
+import { Resvg } from "@resvg/resvg-js";
+import { ContextKey } from "../src/context-key.js";
+import { renderToday, renderWindow } from "../src/render.js";
+import { UsageKey } from "../src/usage-key.js";
+
+// A Monday morning, local time, so the weekly reset reads as a weekday.
+const now = new Date(2026, 11, 7, 10, 16, 0).getTime();
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+/** Space between keys, and around them, in a strip. */
+const GAP = 16;
+/** Corner radius of a key, like the rounded keys on a Stream Deck. */
+const RADIUS = 18;
+const KEY = 144;
+
+const contextFace = (used, settings) => {
+	const key = new ContextKey();
+	key.update({ context: { used, project: "claude-deck", model: "claude-opus-5-5", sessionId: "s", idleMs: 0 } });
+	return key.face(settings);
+};
+
+const usageFace = (limit) => {
+	const key = new UsageKey();
+	const report = {
+		fiveHour: { left: 84, resetsAt: now + 2 * HOUR + 14 * MINUTE },
+		weekly: { left: 22, resetsAt: new Date(2026, 11, 10, 9, 0).getTime() },
+		fable: { left: 7, resetsAt: new Date(2026, 11, 10, 9, 0).getTime() },
+	};
+	key.update({ report, readAt: now });
+	return key.face({ limit }, now);
+};
+
+const strips = {
+	keys: [
+		renderToday({ today: { tokens: 4_820_000, requests: 86, output: 41_300 } }),
+		contextFace(112_000),
+		renderWindow({ window: { msLeft: 3 * HOUR + 42 * MINUTE, tokens: 1_930_000, requests: 128 } }),
+		usageFace("fiveHour"),
+	],
+	"session-context": [
+		contextFace(112_000),
+		contextFace(131_000),
+		contextFace(172_000),
+		contextFace(131_000, { view: "contextWindow" }),
+	],
+	"usage-left": [usageFace("fiveHour"), usageFace("weekly"), usageFace("fable")],
+};
+
+/** Lays key faces (SVG data URLs) side by side as one SVG. */
+function strip(faces) {
+	const width = GAP + faces.length * (KEY + GAP);
+	const height = KEY + 2 * GAP;
+	const keys = faces.map((face, i) => {
+		const svg = decodeURIComponent(face.slice(face.indexOf(",") + 1));
+		const x = GAP + i * (KEY + GAP);
+		return `<clipPath id="k${i}"><rect width="${KEY}" height="${KEY}" rx="${RADIUS}"/></clipPath>` +
+			`<g transform="translate(${x} ${GAP})"><g clip-path="url(#k${i})">${svg}</g></g>`;
+	});
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+		`<rect width="${width}" height="${height}" rx="${RADIUS + 6}" fill="#0E0E0D"/>${keys.join("")}</svg>`;
+}
+
+const dir = "docs/images";
+await mkdir(dir, { recursive: true });
+for (const [name, faces] of Object.entries(strips)) {
+	const svg = strip(faces);
+	const png = new Resvg(svg, { fitTo: { mode: "zoom", value: 2 } }).render().asPng();
+	await writeFile(`${dir}/${name}.png`, png);
+	console.log(`wrote ${dir}/${name}.png`);
+}
