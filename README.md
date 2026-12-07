@@ -72,6 +72,7 @@ npm run link       # symlinks the plugin into Stream Deck (once)
 npm run restart    # reloads the plugin after a rebuild
 npm run validate   # checks the manifest
 npm run icons      # re-renders the PNG plugin icon from icon.svg
+npm run pack       # checks, then writes dist/Claude-Deck-<version>.streamDeckPlugin to share
 ```
 
 A newly linked plugin appears only after the Stream Deck app is restarted.

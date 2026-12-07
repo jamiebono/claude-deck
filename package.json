@@ -11,7 +11,8 @@
     "validate": "streamdeck validate com.jamiebono.claude-deck.sdPlugin",
     "link": "streamdeck link com.jamiebono.claude-deck.sdPlugin",
     "restart": "streamdeck restart com.jamiebono.claude-deck",
-    "icons": "node scripts/make-icons.js"
+    "icons": "node scripts/make-icons.js",
+    "pack": "npm run check && node scripts/pack.js"
   },
   "dependencies": {
     "@elgato/streamdeck": "^3.0.7"
