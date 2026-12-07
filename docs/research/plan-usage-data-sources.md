@@ -361,3 +361,36 @@ Other observations:
 - **No hook events appeared** in the stream, with `--include-hook-events` on. The first read did not pass that flag, so there is no before-and-after for hooks; `claude --help` says `--safe-mode` disables them while leaving auth working.
 - 1.7 seconds wall clock, exit code 0.
 - `init` still listed 7 plugins and 20 skills under `--safe-mode`. Which of those are built in was not checked.
+
+## 8. Reports with no limits in them, 2026-12-07
+
+Found once the Usage Left key was running on the deck: some reads return `usage_report.rate_limits.limits: null` on a subscription login that has all three limits. The same output's `result` text still lists all three figures, and `is_error` is false, so nothing marks the read as failed.
+
+Every read made in one 20-minute stretch, by the plugin and by a test loop (`claude -p "/usage" --output-format stream-json --verbose --safe-mode --no-session-persistence`, times in UTC):
+
+| Time | By | `limits` |
+| - | - | - |
+| 13:56:22 | plugin | null |
+| 14:01:26 | plugin | 3 rows |
+| 14:05:32 | plugin | null |
+| 14:06:3x | two test reads | 3 rows each |
+| 14:06:54 to 14:07:22 | eight test reads, about 4 seconds apart | 3 rows each |
+| 14:07:45 | test loop | null |
+| 14:09:02 | test loop | 3 rows |
+| 14:10:19 | test loop | 3 rows |
+| 14:10:38 | plugin | 3 rows |
+| 14:11:36 | test loop | null |
+| 14:12:53 | test loop | 3 rows |
+| 14:14:10 | test loop | 3 rows |
+| 14:15:26 | test loop | null |
+| 14:15:38 | plugin | null |
+
+What the table supports:
+
+- A read more than a minute after the previous one fetches fresh, and 5 of those 11 fresh reads came back with `limits: null`.
+- A read within a minute of another gets the same answer, good or empty: eight quick reads after a good one were all good, and the plugin's read 12 seconds after an empty one was empty. This fits the changelog's "non-interactive sessions on one machine now share a read made in the last minute" (2.1.275, section 3.3).
+- A read 77 seconds after an empty one was good all three times it was tried.
+
+Why the list is empty while the text has the figures was not established. Removing this session's `CLAUDE_*` environment variables made no difference, and nothing in the output says "rate limited".
+
+The plugin's answer: after a report with no limits in it, read again 65 seconds later instead of 5 minutes later, up to three times in a row.
