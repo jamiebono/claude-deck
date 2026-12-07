@@ -141,3 +141,55 @@ test("output with no usage limits in it is a failed read", async () => {
 	assert.equal(t.reader.latest, good);
 	assert.equal(t.reader.failure, "noLimits");
 });
+
+// What Claude Code prints when its own fetch of the limits came back without
+// them: a report whose list of limits is null. Seen on 5 of 11 fresh reads
+// on 2026-12-07 (docs/research/plan-usage-data-sources.md, section 8).
+const emptyReport = JSON.stringify({ type: "assistant", usage_report: { rate_limits: { limits: null, extra_usage: null } } });
+
+test("a report with no limits in it is read again after 65 seconds, not 5 minutes", async () => {
+	const t = setup(emptyReport);
+	await t.reader.poll();
+	assert.equal(t.reader.failure, "noLimits");
+
+	t.now += 64 * SECOND;
+	await t.reader.poll();
+	assert.equal(t.launches, 1);
+
+	t.output = recorded;
+	t.now += SECOND;
+	await t.reader.poll();
+	assert.equal(t.launches, 2);
+	assert.equal(t.reader.failure, null);
+
+	// Back to every 5 minutes once a read has worked.
+	t.now += 65 * SECOND;
+	await t.reader.poll();
+	assert.equal(t.launches, 2);
+});
+
+test("after three quick retries in a row it goes back to every 5 minutes", async () => {
+	const t = setup(emptyReport);
+	await t.reader.poll();
+	for (let retry = 1; retry <= 3; retry++) {
+		t.now += 65 * SECOND;
+		await t.reader.poll();
+		assert.equal(t.launches, 1 + retry);
+	}
+	t.now += 65 * SECOND;
+	await t.reader.poll();
+	assert.equal(t.launches, 4);
+	t.now += 5 * MINUTE - 65 * SECOND;
+	await t.reader.poll();
+	assert.equal(t.launches, 5);
+});
+
+test("other failures aren't retried early", async () => {
+	for (const error of [new Error("exited with code 1"), Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" })]) {
+		const t = setup(error);
+		await t.reader.poll();
+		t.now += 65 * SECOND;
+		await t.reader.poll();
+		assert.equal(t.launches, 1);
+	}
+});

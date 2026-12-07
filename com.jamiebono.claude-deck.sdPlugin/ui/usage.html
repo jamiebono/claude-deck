@@ -43,7 +43,7 @@
 		const FAILURES = {
 			notFound: "Claude Code wasn't found. The plugin looks for claude (claude.exe on Windows) on the PATH, then in .local/bin in your home folder.",
 			failed: "The last read failed: Claude Code didn't finish. The key keeps its last figure and tries again within 5 minutes.",
-			noLimits: "Claude Code ran but reported no usage limits. They come with a Claude subscription login; an API key has none.",
+			noLimits: "Claude Code ran, but its report had no usage limits in it. It does that now and then; the key keeps its last figure and the plugin reads again in about a minute. If this message stays, check that Claude Code is logged in with a Claude subscription: an API key has no usage limits.",
 		};
 
 		// Stream Deck calls this when it opens the Property Inspector. This page only
