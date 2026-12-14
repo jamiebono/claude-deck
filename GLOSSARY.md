@@ -7,6 +7,19 @@ A Stream Deck plugin that shows Claude Code usage at a glance: how much has been
 **Session**:
 One Claude Code conversation, identified by its session ID. Its main conversation counts toward context; sidechains (subagents) do not.
 
+_Avoid_: Agent, conversation, chat
+
+**Live session**:
+A session that has started and not yet ended. A session waiting for your next prompt is still live.
+
+**Session status**:
+What a live session is doing right now, from your point of view: **Working** (in the middle of a turn), **Needs you** (blocked mid-turn on a permission prompt or a question), or **Done** (the turn finished; waiting for your next prompt). A Done session you have pressed is **seen**.
+_Avoid_: State, activity, busy/idle
+
+**Slot**:
+A numbered position on the deck that holds one live session from the moment the session first appears until it ends. A new session takes the lowest free slot; a session never changes slots.
+_Avoid_: Lane, channel, position
+
 **Session title**:
 The name Claude Code gives a session: the one set with `/rename`, or else the one Claude Code generates. Titles are not unique; two sessions can share one.
 _Avoid_: Session name, label
