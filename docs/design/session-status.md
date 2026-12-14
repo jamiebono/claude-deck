@@ -53,7 +53,7 @@ From the [hooks reference](https://code.claude.com/docs/en/hooks). Every event c
 - **The session in slot 1 ends (`/exit`, window closed with SessionEnd).** Slot 1 empties. Slots 2 and 3 stay where they are. The next new session takes slot 1.
 - **`/clear` in slot 2.** Claude Code ends that session (`SessionEnd`, slot 2 empties) and starts a new one. At its first prompt the new one takes the lowest free slot, which is slot 2 again unless a lower one was free.
 - **`claude --resume` of an ended session.** It's a live session again and takes the lowest free slot. It doesn't get its old slot back.
-- **More live sessions than slots.** Sessions past the last slot on the deck aren't shown. When a shown session ends, the oldest unshown one moves into the free slot. (It has a slot number all along; it just has no key yet.)
+- **More live sessions than slots.** The board has a fixed number of slots (8, the highest a key can be set to). A session that finds them all taken waits, without a slot. When a slot frees, the oldest waiting session takes it before any newer session can. A slot with no key on the deck still holds its session, so a deck with keys for slots 1–3 shows only those.
 - **A permission prompt.** `PermissionRequest` moves the session to Needs you and the key flashes. After you approve, it stays Needs you until the next hook event, `PostToolUse` once the tool finishes, so a long tool after approval shows Needs you a little too long. Accepted: it errs toward drawing your eye. If you deny, `PermissionDenied` moves it back to Working.
 - **You press Esc mid-turn.** `Interrupt` makes it Done.
 - **A subagent runs.** Subagents don't get slots. Their hook events carry the parent's `session_id` plus an `agent_id`, so they count toward their session, which stays Working while its turn hasn't finished. The face shows `+2 agents` from SubagentStart/SubagentStop.
@@ -79,7 +79,7 @@ Following [codebase-design](https://github.com/mattpocock/skills): one deep modu
 All the status logic sits behind this interface. It's pure: no IO, no clock, no Stream Deck.
 
 ```js
-const board = new SessionBoard();
+const board = new SessionBoard({ slotCount: 8 });
 
 board.record(event, now);        // one hook event: { hook_event_name, session_id, cwd, notification_type?, ... }
 board.observe(sessions, now);    // per-session transcript activity: [{ sessionId, project, lastWriteAt, context }]
