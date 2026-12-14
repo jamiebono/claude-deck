@@ -17,7 +17,7 @@ What a live session is doing right now, from your point of view: **Working** (in
 _Avoid_: State, activity, busy/idle
 
 **Slot**:
-A numbered position on the deck that holds one live session from the moment the session first appears until it ends. A new session takes the lowest free slot; a session never changes slots.
+A numbered position on the deck that holds one live session from the moment the session first appears until it ends. A new session takes the lowest free slot; a session never changes slots. When every slot is taken, a new session waits, and the oldest waiting session takes the next slot to come free.
 _Avoid_: Lane, channel, position
 
 **Session title**:

@@ -123,3 +123,24 @@ test("renderers return SVG data URIs, including with no data", () => {
 		}
 	}
 });
+
+test("summarize reports every session: where it started, when it began and last wrote, and its context", () => {
+	const s = summarize(
+		[
+			rec({ ts: now - 2 * HOUR, session: "a", cwd: "C:\\work\\alpha", cacheRead: 40_000 }),
+			rec({ ts: now - HOUR, session: "b", cwd: "C:\\work\\beta", cacheRead: 9_990 }),
+			rec({ ts: now - 30 * 60_000, session: "a", cwd: "C:\\work\\alpha\\sub", cacheRead: 60_000 }),
+			rec({ ts: now - 10 * 60_000, session: "a", sidechain: true, cacheRead: 5_000 }),
+		],
+		now,
+	);
+	const byId = Object.fromEntries(s.sessions.map((x) => [x.sessionId, x]));
+	assert.deepEqual(byId.a, {
+		sessionId: "a",
+		project: "alpha",
+		startedAt: now - 2 * HOUR,
+		lastWriteAt: now - 10 * 60_000,
+		context: { used: 60_010, model: "claude-opus-5-5" },
+	});
+	assert.equal(byId.b.context.used, 10_000);
+});

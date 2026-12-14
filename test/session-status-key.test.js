@@ -1,0 +1,76 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sessionStatusFace } from "../src/session-status-key.js";
+import { read } from "./read-face.js";
+
+const now = new Date(2026, 11, 14, 9, 0, 0).getTime();
+const MINUTE = 60_000;
+const BLUE = "#539BF5";
+const GREEN = "#57AB5A";
+const AMBER = "#E3B341";
+const RED = "#E5534B";
+const DIM = "#9B9893";
+
+/** One slot as SessionBoard's snapshot gives it. */
+function slot(overrides = {}) {
+	return {
+		slot: 1,
+		sessionId: "s1",
+		project: "claude-deck",
+		status: "working",
+		since: now - 4 * MINUTE,
+		seen: false,
+		context: { used: 47_000, model: "claude-opus-5-5" },
+		...overrides,
+	};
+}
+
+test("an empty slot says so", () => {
+	const face = read(sessionStatusFace(undefined, 3, now));
+	assert.equal(face.title, "SLOT 3");
+	assert.equal(face.headline, "—");
+	assert.equal(face.detail, "no session");
+});
+
+test("the headline names the session status in its color, under the project", () => {
+	const at = (status) => read(sessionStatusFace(slot({ status }), 1, now));
+	assert.equal(at("working").title, "claude-deck");
+	assert.deepEqual([at("working").headline, at("working").headlineColor], ["working", BLUE]);
+	assert.deepEqual([at("needs-you").headline, at("needs-you").headlineColor], ["needs you", RED]);
+	assert.deepEqual([at("done").headline, at("done").headlineColor], ["done", GREEN]);
+});
+
+test("a seen done session is dimmed", () => {
+	assert.equal(read(sessionStatusFace(slot({ status: "done", seen: true }), 1, now)).headlineColor, DIM);
+});
+
+test("the bar follows the session's smart zone", () => {
+	assert.equal(read(sessionStatusFace(slot(), 1, now)).barColor, GREEN);
+	assert.equal(read(sessionStatusFace(slot({ context: { used: 130_000, model: "m" } }), 1, now)).barColor, AMBER);
+	assert.equal(read(sessionStatusFace(slot({ context: { used: 160_000, model: "m" } }), 1, now)).barColor, RED);
+});
+
+test("the detail line shows context used, then how long it has waited on you", () => {
+	assert.equal(read(sessionStatusFace(slot(), 1, now)).detail, "47k");
+	assert.equal(read(sessionStatusFace(slot({ status: "done" }), 1, now)).detail, "47k · 4m");
+	assert.equal(read(sessionStatusFace(slot({ status: "done", context: null }), 1, now)).detail, "4m");
+});
+
+const BG = "#1F1E1D";
+
+test("needs you blinks: the lit frame is solid red with white text, the other is the normal face", () => {
+	const lit = read(sessionStatusFace(slot({ status: "needs-you" }), 1, now, { blink: true }));
+	assert.equal(lit.background, RED);
+	assert.equal(lit.headline, "needs you");
+	assert.equal(lit.headlineColor, "#FFFFFF");
+	const unlit = read(sessionStatusFace(slot({ status: "needs-you" }), 1, now, { blink: false }));
+	assert.equal(unlit.background, BG);
+	assert.equal(unlit.headlineColor, RED);
+});
+
+test("once pressed, needs you stops blinking but stays red; other statuses never blink", () => {
+	const pressed = read(sessionStatusFace(slot({ status: "needs-you", seen: true }), 1, now, { blink: true }));
+	assert.equal(pressed.background, BG);
+	assert.equal(pressed.headlineColor, RED);
+	assert.equal(read(sessionStatusFace(slot({ status: "done" }), 1, now, { blink: true })).background, BG);
+});

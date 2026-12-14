@@ -5,6 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { ContextKey } from "../src/context-key.js";
 import { renderToday, renderWindow } from "../src/render.js";
 import { UsageKey } from "../src/usage-key.js";
+import { sessionStatusFace } from "../src/session-status-key.js";
 
 // A Monday morning, local time, so the weekly reset reads as a weekday.
 const now = new Date(2026, 11, 7, 10, 16, 0).getTime();
@@ -33,6 +34,10 @@ const usageFace = (limit) => {
 	return key.face({ limit }, now);
 };
 
+/** A Session Status key for one slot, from a sample SessionBoard slot view. */
+const sessionFace = (status, { used = 64_000, since = 3 * MINUTE, seen = false, project = "claude-deck", blink = false } = {}) =>
+	sessionStatusFace({ slot: 1, sessionId: "s", project, status, since: now - since, seen, context: { used, model: "m" } }, 1, now, { blink });
+
 const strips = {
 	keys: [
 		renderToday({ today: { tokens: 4_820_000, requests: 86, output: 41_300 } }),
@@ -47,6 +52,13 @@ const strips = {
 		contextFace(131_000, { view: "contextWindow" }),
 	],
 	"usage-left": [usageFace("fiveHour"), usageFace("weekly"), usageFace("fable")],
+	"session-status": [
+		sessionFace("working", { project: "api-server", used: 41_000 }),
+		sessionFace("needs-you", { project: "claude-deck", blink: true, since: 2 * MINUTE }),
+		sessionFace("needs-you", { project: "claude-deck", since: 2 * MINUTE }),
+		sessionFace("done", { project: "docs-site", used: 128_000, since: 6 * MINUTE }),
+		sessionStatusFace(undefined, 5, now),
+	],
 };
 
 /** Lays key faces (SVG data URLs) side by side as one SVG. */

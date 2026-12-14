@@ -4,7 +4,10 @@ import { renderToday, renderWindow } from "./render.js";
 import { ContextKey } from "./context-key.js";
 import { UsageKey, shownLimit } from "./usage-key.js";
 import { UsageReader } from "./usage-reader.js";
-import { launchClaude } from "./claude.js";
+import { launchClaude, listAgents } from "./claude.js";
+import { MAX_SLOTS, SessionBoard } from "./session-board.js";
+import { sessionStatusFace } from "./session-status-key.js";
+import { parseAgents } from "./agents.js";
 
 const REFRESH_MS = 15_000;
 const reader = new TranscriptReader();
@@ -47,6 +50,11 @@ class StatKey extends SingletonAction {
 		for (const action of this.actions) {
 			if (action.isKey() && match(this.#settings.get(action.id) ?? {})) await action.showAlert();
 		}
+	}
+
+	/** The settings of every visible key of this action. */
+	get allSettings() {
+		return [...this.#settings.values()];
 	}
 
 	/** Remembers the key's settings and draws it with them. */
@@ -143,6 +151,134 @@ async function sendUsageStatus() {
 	await streamDeck.ui.sendToPropertyInspector({ failure: usageReader.failure });
 }
 
+/** The slot a Session Status key shows: its setting, or slot 1. */
+const slotOf = (settings) => Number(settings?.slot) || 1;
+
+/** How often Claude Code's list of live sessions is read while a Session Status key is visible. */
+const AGENTS_POLL_MS = 2_000;
+
+/**
+ * The Session Status action. Claude Code's list of live sessions and the
+ * transcripts' context feed one SessionBoard; each key draws its slot (ADR 0006).
+ */
+class SessionStatusAction extends StatKey {
+	#pollTimer = null;
+	#polling = false;
+	#loggedFailure = null;
+
+	/**
+	 * A key with no slot yet, or with a slot another key already shows, takes
+	 * the lowest one no other key shows. Then polling starts.
+	 */
+	async onWillAppear(ev) {
+		const settings = ev.payload.settings ?? {};
+		const taken = new Set(this.allSettings.map(slotOf));
+		if (!settings.slot || taken.has(slotOf(settings))) {
+			let slot = 1;
+			while (taken.has(slot) && slot < MAX_SLOTS) slot++;
+			ev.payload.settings = { ...settings, slot };
+			await ev.action.setSettings(ev.payload.settings);
+		}
+		await super.onWillAppear(ev);
+		this.#startPolling();
+	}
+
+	onWillDisappear(ev) {
+		super.onWillDisappear(ev);
+		setTimeout(() => {
+			if (!this.visible) this.#stopPolling();
+		}, 0);
+	}
+
+	/** A press marks a Done or Needs you session in that slot as seen, then refreshes. */
+	async onKeyDown(ev) {
+		board.acknowledge(slotOf(ev.payload.settings));
+		await drawSessions();
+		await super.onKeyDown(ev);
+	}
+
+	#startPolling() {
+		if (this.#polling) return;
+		this.#polling = true;
+		this.#poll();
+	}
+
+	#stopPolling() {
+		this.#polling = false;
+		clearTimeout(this.#pollTimer);
+		this.#pollTimer = null;
+	}
+
+	/** Reads the live sessions, redraws, and schedules the next read once this one is done. */
+	async #poll() {
+		try {
+			const agents = parseAgents(await listAgents());
+			board.track(agents, Date.now());
+			if (latest) board.observe(latest.sessions);
+			await drawSessions();
+			this.#logFailure(null);
+		} catch (err) {
+			// A failed read keeps the last known sessions rather than ending them all.
+			this.#logFailure(err?.code ?? err?.message ?? String(err));
+		}
+		if (this.#polling) this.#pollTimer = setTimeout(() => this.#poll(), AGENTS_POLL_MS);
+	}
+
+	/** Logs when listing sessions starts or stops failing, not on every poll. */
+	#logFailure(failure) {
+		if (failure === this.#loggedFailure) return;
+		this.#loggedFailure = failure;
+		streamDeck.logger.info(failure ? `listing sessions failed: ${failure}` : "listing sessions ok");
+	}
+}
+
+const board = new SessionBoard();
+/** The board's latest snapshot, which every Session Status key draws from. */
+let sessions = { slots: [], alerts: [] };
+/** How often a Needs you key switches between its lit and normal frame. */
+const BLINK_MS = 600;
+let blinkTimer = null;
+let blinkOn = false;
+
+/** Blinks while some slot needs you and hasn't been pressed; stops as soon as none does. */
+function updateBlinking() {
+	const needed = sessions.slots.some((v) => v.status === "needs-you" && !v.seen);
+	if (needed && !blinkTimer) {
+		blinkTimer = setInterval(() => {
+			blinkOn = !blinkOn;
+			sessionAction.draw().catch(() => {});
+		}, BLINK_MS);
+	} else if (!needed && blinkTimer) {
+		clearInterval(blinkTimer);
+		blinkTimer = null;
+		blinkOn = false;
+	}
+}
+const sessionAction = new SessionStatusAction("com.jamiebono.claude-deck.session-status", (_, settings) => {
+	const slot = slotOf(settings);
+	return sessionStatusFace(
+		sessions.slots.find((v) => v.slot === slot),
+		slot,
+		Date.now(),
+		{ blink: blinkOn },
+	);
+});
+
+/** Takes a fresh snapshot, redraws the Session Status keys and flashes the slots that need it. */
+async function drawSessions() {
+	try {
+		sessions = board.snapshot(Date.now());
+		updateBlinking();
+		const { alerts } = sessions;
+		await Promise.all([
+			sessionAction.draw(),
+			alerts.length > 0 && sessionAction.alert((settings) => alerts.includes(slotOf(settings))),
+		]);
+	} catch (err) {
+		streamDeck.logger.error(`session draw failed: ${err?.stack ?? err}`);
+	}
+}
+
 const contextKey = new ContextKey();
 const contextAction = new StatKey("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings));
 const keys = [
@@ -150,6 +286,7 @@ const keys = [
 	contextAction,
 	new StatKey("com.jamiebono.claude-deck.window", renderWindow),
 	usageAction,
+	sessionAction,
 ];
 
 async function refresh() {
@@ -160,8 +297,13 @@ async function refresh() {
 		if (usageAction.visible) readUsage();
 		latest = await reader.read();
 		const { alert: leftSmartZone } = contextKey.update(latest);
+		board.observe(latest.sessions);
 		// Alert alongside the draws so a failed draw can't swallow the one-off alert.
-		await Promise.all([...keys.map((k) => k.draw()), leftSmartZone && contextAction.alert()]);
+		await Promise.all([
+			...keys.filter((k) => k !== sessionAction).map((k) => k.draw()),
+			drawSessions(),
+			leftSmartZone && contextAction.alert(),
+		]);
 	} catch (err) {
 		streamDeck.logger.error(`refresh failed: ${err?.stack ?? err}`);
 	} finally {

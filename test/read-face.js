@@ -9,6 +9,7 @@ export function read(face) {
 	const rects = [...svg.matchAll(/<rect[^>]*?(?:width="(\d+)")[^>]*?fill="([^"]+)"/g)];
 	const bar = rects.length >= 3 ? rects[2] : null; // background, track, fill
 	return {
+		background: rects[0]?.[2] ?? null,
 		title: texts[0] && unescape(texts[0][2]),
 		headline: texts[1] && unescape(texts[1][2]),
 		headlineColor: texts[1]?.[1],

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR 0006
 ---
 
 # Session status comes from Claude Code's HTTP hooks, posted to a localhost listener
