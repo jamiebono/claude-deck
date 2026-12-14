@@ -4,176 +4,110 @@ import { SessionBoard } from "../src/session-board.js";
 
 const t0 = new Date(2026, 11, 14, 9, 0, 0).getTime();
 const SECOND = 1000;
+const MINUTE = 60 * SECOND;
 
-/** A hook event as Claude Code POSTs it. */
-function hook(name, session, extra = {}) {
-	return {
-		hook_event_name: name,
-		session_id: session,
-		cwd: `C:\\work\\${session}-project`,
-		transcript_path: `C:\\Users\\me\\.claude\\projects\\x\\${session}.jsonl`,
-		...extra,
-	};
+/** One interactive session as `claude agents --json` lists it. */
+function agent(session, status = "busy", { startedAt = t0, waitingFor } = {}) {
+	return { sessionId: session, cwd: `C:\\work\\${session}-project`, startedAt, status, ...(waitingFor && { waitingFor }) };
 }
 
 /** The slot views in a snapshot, keyed by slot number. */
-function slots(board, now) {
+function slots(board, now = t0) {
 	return Object.fromEntries(board.snapshot(now).slots.map((s) => [s.slot, s]));
 }
 
-test("a prompt makes a session live in slot 1, working, named after its folder", () => {
+const ids = (board, now) => Object.fromEntries(Object.entries(slots(board, now)).map(([slot, s]) => [slot, s.sessionId]));
+
+test("a listed session takes slot 1, named after its folder, with its status", () => {
 	const board = new SessionBoard();
-	board.record(hook("UserPromptSubmit", "a"), t0);
-	const s = slots(board, t0)[1];
+	board.track([agent("a", "busy")], t0);
+	const s = slots(board)[1];
 	assert.equal(s.sessionId, "a");
-	assert.equal(s.status, "working");
 	assert.equal(s.project, "a-project");
+	assert.equal(s.status, "working");
 });
 
-test("hook events move the session status: needs you, back to working, done", () => {
+test("busy is working, waiting is needs you, idle is done", () => {
 	const board = new SessionBoard();
-	const status = () => slots(board, t0)[1].status;
-	board.record(hook("UserPromptSubmit", "a"), t0);
-	board.record(hook("PermissionRequest", "a", { tool_name: "Bash" }), t0 + SECOND);
-	assert.equal(status(), "needs-you");
-	board.record(hook("PostToolUse", "a", { tool_name: "Bash" }), t0 + 2 * SECOND);
-	assert.equal(status(), "working");
-	board.record(hook("Stop", "a"), t0 + 3 * SECOND);
-	assert.equal(status(), "done");
+	const at = (status) => {
+		board.track([agent("a", status, { waitingFor: status === "waiting" ? "permission prompt" : undefined })], t0);
+		return slots(board)[1].status;
+	};
+	assert.equal(at("busy"), "working");
+	assert.equal(at("waiting"), "needs-you");
+	assert.equal(at("idle"), "done");
 });
 
-test("sessions keep their slot; an ended session's slot goes to the next new session", () => {
+test("new sessions take the lowest free slot in start order, and keep it", () => {
 	const board = new SessionBoard();
-	board.record(hook("UserPromptSubmit", "a"), t0);
-	board.record(hook("UserPromptSubmit", "b"), t0 + SECOND);
-	board.record(hook("UserPromptSubmit", "c"), t0 + 2 * SECOND);
-	board.record(hook("SessionEnd", "a", { reason: "prompt_input_exit" }), t0 + 3 * SECOND);
-	let s = slots(board, t0 + 3 * SECOND);
-	assert.equal(s[1], undefined);
-	assert.equal(s[2].sessionId, "b");
-	assert.equal(s[3].sessionId, "c");
-	board.record(hook("UserPromptSubmit", "d"), t0 + 4 * SECOND);
-	s = slots(board, t0 + 4 * SECOND);
-	assert.equal(s[1].sessionId, "d");
-	assert.equal(s[2].sessionId, "b");
+	board.track([agent("b", "busy", { startedAt: t0 + SECOND }), agent("a", "busy", { startedAt: t0 })], t0);
+	assert.deepEqual(ids(board), { 1: "a", 2: "b" });
+	board.track([agent("b"), agent("a"), agent("c", "busy", { startedAt: t0 + 2 * SECOND })], t0 + MINUTE);
+	assert.deepEqual(ids(board), { 1: "a", 2: "b", 3: "c" });
+});
+
+test("a session missing from the list has ended: its slot goes to the next new session", () => {
+	const board = new SessionBoard();
+	board.track([agent("a"), agent("b", "busy", { startedAt: t0 + 1 }), agent("c", "busy", { startedAt: t0 + 2 })], t0);
+	board.track([agent("b"), agent("c")], t0 + SECOND);
+	assert.deepEqual(ids(board), { 2: "b", 3: "c" });
+	board.track([agent("b"), agent("c"), agent("d", "busy", { startedAt: t0 + SECOND })], t0 + 2 * SECOND);
+	assert.deepEqual(ids(board), { 1: "d", 2: "b", 3: "c" });
 });
 
 test("with every slot full, a new session waits, and the oldest waiting one takes the next free slot", () => {
 	const board = new SessionBoard({ slotCount: 2 });
-	for (const [i, id] of ["a", "b", "c", "d"].entries()) board.record(hook("UserPromptSubmit", id), t0 + i * SECOND);
-	let s = slots(board, t0 + 4 * SECOND);
-	assert.deepEqual(Object.keys(s), ["1", "2"]);
-	board.record(hook("SessionEnd", "a"), t0 + 5 * SECOND);
-	board.record(hook("UserPromptSubmit", "e"), t0 + 6 * SECOND);
-	s = slots(board, t0 + 6 * SECOND);
-	assert.equal(s[1].sessionId, "c");
-	assert.equal(s[2].sessionId, "b");
+	const list = (...names) => names.map((n) => agent(n, "busy", { startedAt: t0 + "abcde".indexOf(n) }));
+	board.track(list("a", "b", "c", "d"), t0);
+	assert.deepEqual(ids(board), { 1: "a", 2: "b" });
+	board.track(list("b", "c", "d", "e"), t0 + SECOND);
+	assert.deepEqual(ids(board), { 1: "c", 2: "b" });
 });
 
-test("a slot alerts once when its session moves to needs you or done", () => {
+test("a slot alerts once when its session moves to needs you or done, never on first sight", () => {
 	const board = new SessionBoard();
-	board.record(hook("UserPromptSubmit", "a"), t0);
-	board.record(hook("UserPromptSubmit", "b"), t0);
+	board.track([agent("a", "idle"), agent("b", "busy", { startedAt: t0 + 1 })], t0);
 	assert.deepEqual(board.snapshot(t0).alerts, []);
-	board.record(hook("PermissionRequest", "b"), t0 + SECOND);
+	board.track([agent("a", "idle"), agent("b", "waiting", { startedAt: t0 + 1 })], t0 + SECOND);
 	assert.deepEqual(board.snapshot(t0 + SECOND).alerts, [2]);
 	assert.deepEqual(board.snapshot(t0 + SECOND).alerts, []);
-	board.record(hook("Stop", "a"), t0 + 2 * SECOND);
-	board.record(hook("Stop", "a"), t0 + 3 * SECOND);
-	assert.deepEqual(board.snapshot(t0 + 3 * SECOND).alerts, [1]);
+	board.track([agent("a", "idle"), agent("b", "idle", { startedAt: t0 + 1 })], t0 + 2 * SECOND);
+	assert.deepEqual(board.snapshot(t0 + 2 * SECOND).alerts, [2]);
 });
 
-test("pressing marks a done session as seen until its next turn; needs you can't be seen", () => {
+test("since is when the session entered its status", () => {
 	const board = new SessionBoard();
-	const seen = () => slots(board, t0)[1].seen;
-	board.record(hook("PermissionRequest", "a"), t0);
+	board.track([agent("a", "busy")], t0);
+	board.track([agent("a", "idle")], t0 + MINUTE);
+	board.track([agent("a", "idle")], t0 + 2 * MINUTE);
+	assert.equal(slots(board, t0 + 2 * MINUTE)[1].since, t0 + MINUTE);
+});
+
+test("pressing marks a session as seen until its status next changes", () => {
+	const board = new SessionBoard();
+	const seen = () => slots(board)[1].seen;
+	board.track([agent("a", "busy")], t0);
 	board.acknowledge(1);
-	assert.equal(seen(), false);
-	board.record(hook("Stop", "a"), t0);
+	assert.equal(seen(), false, "a working session has nothing to see");
+	board.track([agent("a", "waiting")], t0);
+	board.acknowledge(1);
+	assert.equal(seen(), true, "a needs-you session stops blinking once pressed");
+	board.track([agent("a", "idle")], t0);
 	assert.equal(seen(), false);
 	board.acknowledge(1);
 	assert.equal(seen(), true);
-	board.record(hook("UserPromptSubmit", "a"), t0);
-	board.record(hook("Stop", "a"), t0);
+	board.track([agent("a", "busy")], t0);
+	board.track([agent("a", "idle")], t0);
 	assert.equal(seen(), false);
 });
 
-test("subagents count toward their session and never take a slot", () => {
+test("transcripts give each live session its context, and never add a session", () => {
 	const board = new SessionBoard();
-	const sub = (name, agent) => hook(name, "a", { agent_id: agent, agent_type: "general-purpose" });
-	board.record(hook("UserPromptSubmit", "a"), t0);
-	board.record(sub("SubagentStart", "x"), t0);
-	board.record(sub("SubagentStart", "y"), t0);
-	let s = slots(board, t0);
-	assert.deepEqual(Object.keys(s), ["1"]);
-	assert.equal(s[1].agents, 2);
-	board.record(sub("SubagentStop", "x"), t0);
-	assert.equal(slots(board, t0)[1].agents, 1);
-});
-
-test("a background subagent's tool calls don't wake a done session, but its permission prompt does", () => {
-	const board = new SessionBoard();
-	const sub = (name) => hook(name, "a", { agent_id: "x", agent_type: "general-purpose" });
-	board.record(hook("UserPromptSubmit", "a"), t0);
-	board.record(sub("SubagentStart"), t0);
-	board.record(hook("Stop", "a"), t0);
-	board.record(sub("PreToolUse"), t0 + SECOND);
-	assert.equal(slots(board, t0)[1].status, "done");
-	board.record(sub("PermissionRequest"), t0 + 2 * SECOND);
-	assert.equal(slots(board, t0)[1].status, "needs-you");
-});
-
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
-
-/** Transcript activity for one session, as summarize reports it. */
-function seen(session, { startedAt, lastWriteAt, used = 50_000 }) {
-	return { sessionId: session, project: `${session}-project`, startedAt, lastWriteAt, context: { used } };
-}
-
-test("without hooks, sessions come from transcripts: working if just written, else done, slotted by start time", () => {
-	const board = new SessionBoard();
-	board.observe(
-		[
-			seen("late", { startedAt: t0 - HOUR, lastWriteAt: t0 - 10 * SECOND }),
-			seen("early", { startedAt: t0 - 3 * HOUR, lastWriteAt: t0 - 5 * MINUTE }),
-			seen("stale", { startedAt: t0 - 20 * HOUR, lastWriteAt: t0 - 13 * HOUR }),
-		],
-		t0,
-	);
-	const s = slots(board, t0);
-	assert.deepEqual(Object.keys(s), ["1", "2"]);
-	assert.equal(s[1].sessionId, "early");
-	assert.equal(s[1].status, "done");
-	assert.equal(s[2].sessionId, "late");
-	assert.equal(s[2].status, "working");
-	assert.deepEqual(s[2].context, { used: 50_000 });
-	assert.deepEqual(board.snapshot(t0).alerts, []);
-});
-
-test("hook events beat transcript guesses for the same session", () => {
-	const board = new SessionBoard();
-	board.record(hook("PermissionRequest", "a"), t0);
-	board.observe([seen("a", { startedAt: t0 - HOUR, lastWriteAt: t0 })], t0 + 5 * MINUTE);
-	const s = slots(board, t0 + 5 * MINUTE)[1];
-	assert.equal(s.status, "needs-you");
-	assert.equal(s.project, "a-project");
-	assert.deepEqual(s.context, { used: 50_000 });
-});
-
-test("a session with no hook event or transcript write for 12 hours stops being live", () => {
-	const board = new SessionBoard();
-	board.record(hook("Stop", "a"), t0);
-	assert.equal(slots(board, t0 + 11 * HOUR)[1].sessionId, "a");
-	assert.deepEqual(slots(board, t0 + 12 * HOUR), {});
-});
-
-test("an ended session stays ended despite its recent transcript, until it is resumed", () => {
-	const board = new SessionBoard();
-	board.record(hook("UserPromptSubmit", "a"), t0);
-	board.record(hook("SessionEnd", "a", { reason: "prompt_input_exit" }), t0 + SECOND);
-	board.observe([seen("a", { startedAt: t0, lastWriteAt: t0 })], t0 + 2 * SECOND);
-	assert.deepEqual(slots(board, t0 + 2 * SECOND), {});
-	board.record(hook("UserPromptSubmit", "a"), t0 + HOUR);
-	assert.equal(slots(board, t0 + HOUR)[1].sessionId, "a");
+	board.track([agent("a")], t0);
+	board.observe([
+		{ sessionId: "a", project: "alpha", context: { used: 50_000, model: "m" } },
+		{ sessionId: "gone", project: "old", context: { used: 9_000, model: "m" } },
+	]);
+	assert.deepEqual(ids(board), { 1: "a" });
+	assert.deepEqual(slots(board)[1].context, { used: 50_000, model: "m" });
 });

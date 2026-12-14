@@ -3,7 +3,7 @@
   "Name": "Claude Deck",
   "Version": "0.1.0.0",
   "Author": "Jamie Bono",
-  "Description": "Claude Code at a glance: today's tokens, how much of the smart zone (the first 150k tokens of context) the active session has left, time left in the current 5-hour window, and how much of your plan's usage limits is left.",
+  "Description": "Claude Code at a glance: today's tokens, how much of the smart zone (the first 150k tokens of context) the active session has left, time left in the current 5-hour window, how much of your plan's usage limits is left, and which of your Claude Code sessions are working, done or waiting for you.",
   "Category": "Claude Deck",
   "CategoryIcon": "imgs/plugin/category",
   "Icon": "imgs/plugin/icon",
@@ -53,6 +53,16 @@
       "Controllers": ["Keypad"],
       "SupportedInMultiActions": false,
       "States": [{ "Image": "imgs/actions/usage", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.jamiebono.claude-deck.session-status",
+      "Name": "Session Status",
+      "Tooltip": "One live Claude Code session: working, needs you (a permission prompt or a question) or done, with its smart-zone bar. Each key shows one slot. Press to mark a done or waiting session as seen.",
+      "Icon": "imgs/actions/session-status",
+      "PropertyInspectorPath": "ui/session-status.html",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/actions/session-status", "ShowTitle": false }]
     }
   ]
 }

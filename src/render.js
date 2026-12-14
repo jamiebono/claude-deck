@@ -29,8 +29,8 @@ export function text(x, y, size, fill, content, weight = 400) {
 	return `<text x="${x}" y="${y}" text-anchor="middle" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(content)}</text>`;
 }
 
-export function key(body) {
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="${BG}"/>${body}</svg>`;
+export function key(body, background = BG) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="${background}"/>${body}</svg>`;
 	return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
@@ -49,17 +49,19 @@ const BAR_W = 112;
 
 /**
  * A label on top, a headline, a bar filled to `fill` (0 to 1) and a detail
- * line. An empty bar keeps a sliver so its color still shows.
+ * line. An empty bar keeps a sliver so its color still shows. `background`
+ * and `textColor` repaint the whole face, for a key that has to grab attention.
  */
-export function gauge({ label, headline, headlineColor = "#FFFFFF", fill, barColor, detail }) {
+export function gauge({ label, headline, headlineColor = "#FFFFFF", fill, barColor, detail, background = BG, textColor = null }) {
 	const barW = Math.max(4, Math.round(BAR_W * Math.min(Math.max(fill, 0), 1)));
 	const size = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
 	return key(
-		text(72, 28, 16, ORANGE, label, 700) +
+		text(72, 28, 16, textColor ?? ORANGE, label, 700) +
 			text(72, 74, size, headlineColor, headline, 700) +
 			`<rect x="16" y="88" width="${BAR_W}" height="10" rx="5" fill="${TRACK}"/>` +
 			`<rect x="16" y="88" width="${barW}" height="10" rx="5" fill="${barColor}"/>` +
-			text(72, 124, 16, DIM, detail),
+			text(72, 124, 16, textColor ?? DIM, detail),
+		background,
 	);
 }
 

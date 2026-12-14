@@ -117,7 +117,28 @@ export function summarize(records, now = Date.now()) {
 		};
 	}
 
-	return { today, context, window: currentWindow(unique, now) };
+	return { today, context, sessions: sessionsOf(unique), window: currentWindow(unique, now) };
+}
+
+/**
+ * Every session in the records, oldest first: its project (named after where
+ * it started), when it began and last wrote, and its main conversation's
+ * latest context. Subagents' writes count as activity but not as context.
+ */
+function sessionsOf(sorted) {
+	const byId = new Map();
+	for (const r of sorted) {
+		if (!r.sessionId) continue;
+		let s = byId.get(r.sessionId);
+		if (!s) {
+			s = { sessionId: r.sessionId, project: "", startedAt: r.ts, lastWriteAt: r.ts, context: null };
+			byId.set(r.sessionId, s);
+		}
+		if (!s.project && r.cwd) s.project = basename(r.cwd);
+		s.lastWriteAt = r.ts;
+		if (!r.sidechain) s.context = { used: contextTokens(r), model: r.model };
+	}
+	return [...byId.values()];
 }
 
 /**

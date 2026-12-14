@@ -1,6 +1,6 @@
 # Claude Deck
 
-A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. The fourth, Usage Left, asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic.
+A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer.
 
 ![The four keys: Today's Tokens, Session Context, 5-Hour Window and Usage Left](docs/images/keys.png)
 
@@ -10,8 +10,9 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Session Context** | How much of the smart zone the most recently active session has left (e.g. `38k left`, or `+22k` once past it), with its project folder, tokens used out of the context window, and a bar |
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains and the time the limit resets |
+| **Session Status** | One running Claude Code session per key: working, needs you (blinking) or done, with its own smart-zone bar |
 
-The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left).
+The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status).
 
 ## Install
 
@@ -88,6 +89,27 @@ A read takes about two seconds and uses none of your plan. It doesn't run your h
 **When a read fails.** The key keeps its last figure. Once that figure is more than 15 minutes old the headline and bar turn grey and the bottom line shows its age (`stale · 20m`). Once a figure's reset time has passed it is known to be wrong, so the key shows `—` and `no data` until a read brings a figure for the new usage window. That happens briefly after every reset, for up to 5 minutes or until you press the key. The key also shows `no data` before the first good read. The key's Property Inspector says why the latest read failed: Claude Code wasn't found, it didn't finish within 30 seconds or exited with an error, or its report had no usage limits in it.
 
 That last one happens to a healthy setup. Claude Code now and then returns its report with the list of limits empty (nearly half of fresh reads when this was written), and gives the same answer to every read on the machine for the next minute. So after such a read the plugin reads again 65 seconds later instead of 5 minutes later, up to three times in a row, and the key keeps its last figure meanwhile. An API key login gets the same empty report every time, since it has no usage limits.
+
+## Session Status
+
+![Session Status keys: working, needs you in its lit and unlit blink frames, done, and an empty slot](docs/images/session-status.png)
+
+Each Session Status key shows one running Claude Code session, so you can run several side by side and see which one needs you. It has been tried with sessions in a terminal and in the Claude desktop app's Code tab. Chats in the Claude desktop app aren't shown.
+
+| Headline | Means |
+| --- | --- |
+| `working` (blue) | The session is in the middle of a turn |
+| `needs you` (red, blinking) | The session is waiting on a permission prompt |
+| `done` (green) | The turn finished; the session is waiting for your next prompt |
+| `—` / `no session` | No running session holds this key's slot |
+
+The top line is the session's project folder. The bar and its colours are the session's own [smart zone](#session-context). The bottom line is the context used and, once the session has stopped, how long it has waited (`64k · 2m`).
+
+**Slots.** Each key has a **Slot** setting, 1 to 15. A running session takes the lowest free slot when it starts and keeps it until it ends, so keys don't swap sessions while you look at them. When a session ends, its key empties and the next session to start takes it. A key you drag onto the deck takes the lowest slot no other Session Status key shows, so three keys become slots 1, 2 and 3. If more sessions run than you have keys, the extra ones wait for a free slot, oldest first.
+
+**Alerts.** A key flashes the Stream Deck alert once when its session moves to needs you or done. While a session needs you, its whole key blinks red. Pressing a key marks its session as seen until its status next changes: a done key dims, and a needs you key stops blinking but stays red.
+
+**Where it comes from.** While at least one Session Status key is on the deck, the plugin runs `claude agents --json` every 2 seconds ([ADR 0006](docs/adr/0006-session-status-comes-from-claude-agents.md)). That's Claude Code's list of the sessions running on this computer, with whether each is busy, waiting or idle. It needs no setup and changes nothing in Claude Code's settings. The plugin finds `claude` the same way as for [Usage Left](#usage-left). Background agents (`claude agents` in agent view) aren't shown. If a check fails, the keys keep the sessions they last knew. The output of `claude agents --json` isn't documented, so a Claude Code update could break this key.
 
 ## Develop
 

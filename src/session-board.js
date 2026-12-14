@@ -1,40 +1,17 @@
 // The Session Status keys' model: which live sessions hold which slots, and
-// each one's session status. Pure: hook events and transcript activity go in,
-// a snapshot comes out (ADR 0005, docs/design/session-status.md).
+// each one's session status. Pure: Claude Code's list of live sessions and
+// transcript context go in, a snapshot comes out (ADR 0006,
+// docs/design/session-status.md).
 
-/** Session Status keys can be set to slots 1 to 8. */
-export const MAX_SLOTS = 8;
+/** Session Status keys can be set to slots 1 to 15, a full page of a standard deck. */
+export const MAX_SLOTS = 15;
 
-/** A live session with no hook event and no transcript write for this long has ended without saying so. */
-export const LIVE_MS = 12 * 60 * 60 * 1000;
-/** Without hooks, a session whose transcript was written this recently counts as Working. */
-export const WORKING_MS = 30 * 1000;
-
-/** The session status each hook event moves a session to; events not listed leave it alone. */
-const STATUS_AFTER = {
-	UserPromptSubmit: "working",
-	PreToolUse: "working",
-	PostToolUse: "working",
-	PostToolUseFailure: "working",
-	SubagentStart: "working",
-	PermissionDenied: "working",
-	ElicitationResult: "working",
-	PermissionRequest: "needs-you",
-	Elicitation: "needs-you",
-	Stop: "done",
-	StopFailure: "done",
-	Interrupt: "done",
+/** The session status for each `status` that `claude agents --json` reports. */
+const STATUS_OF = {
+	busy: "working",
+	waiting: "needs-you",
+	idle: "done",
 };
-
-/** Notifications that mean the session is blocked on you; the rest (idle_prompt and so on) change nothing. */
-const NEEDS_YOU_NOTIFICATIONS = new Set(["permission_prompt", "elicitation_dialog", "agent_needs_input"]);
-
-function statusAfter(event) {
-	if (event.hook_event_name === "Notification") {
-		return NEEDS_YOU_NOTIFICATIONS.has(event.notification_type) ? "needs-you" : null;
-	}
-	return STATUS_AFTER[event.hook_event_name] ?? null;
-}
 
 /** The session statuses that flash the key when a session moves to them. */
 const ALERTING = new Set(["needs-you", "done"]);
@@ -48,83 +25,78 @@ export class SessionBoard {
 	#slotCount;
 	/** Session IDs that moved to an alerting status since the last snapshot. */
 	#alerting = new Set();
-	/** Sessions that sent SessionEnd. Their transcripts don't bring them back; a hook event (a resume) does. */
-	#ended = new Set();
 
 	constructor({ slotCount = MAX_SLOTS } = {}) {
 		this.#slotCount = slotCount;
 	}
 
-	/** Records one hook event Claude Code posted. */
-	record(event, now) {
-		const id = event.session_id;
-		if (!id) return;
-		if (event.hook_event_name === "SessionEnd") {
-			this.#end(id);
-			this.#ended.add(id);
-			return;
-		}
-		this.#ended.delete(id);
-		const s = this.#sessions.get(id) ?? this.#add(id, folderName(event.cwd ?? ""), "working", now);
-		s.fromHooks = true;
-		s.lastActivity = Math.max(s.lastActivity, now);
-		if (event.hook_event_name === "SubagentStart") s.agents++;
-		if (event.hook_event_name === "SubagentStop") s.agents = Math.max(0, s.agents - 1);
-		const next = statusAfter(event);
-		// A subagent can outlive its session's turn; only a block on you should wake a Done session.
-		const fromSubagent = Boolean(event.agent_id);
-		if (fromSubagent && s.status === "done" && next !== "needs-you") return;
-		if (next && next !== s.status) {
-			s.status = next;
-			s.since = now;
-			s.seen = false;
-			if (ALERTING.has(next)) this.#alerting.add(id);
-		}
-	}
-
 	/**
-	 * Records per-session transcript activity: `[{ sessionId, project, startedAt,
-	 * lastWriteAt, context }]`. It gives every session its project and context,
-	 * and gives a session no hook has reported on a status guessed from how
-	 * recently its transcript was written. A guess never alerts.
+	 * Takes Claude Code's list of live interactive sessions:
+	 * `[{ sessionId, cwd, startedAt, status }]`. A session in the list is live
+	 * and has its status; one missing from it has ended. Pass only a list that
+	 * was read in full: a failed read is not an empty list.
 	 */
-	observe(sessions, now) {
-		for (const o of [...sessions].sort((a, b) => a.startedAt - b.startedAt)) {
-			if (now - o.lastWriteAt >= LIVE_MS || this.#ended.has(o.sessionId)) continue;
-			const guess = now - o.lastWriteAt < WORKING_MS ? "working" : "done";
-			const s = this.#sessions.get(o.sessionId) ?? this.#add(o.sessionId, o.project, guess, o.lastWriteAt);
-			if (o.project) s.project = o.project;
-			s.context = o.context;
-			s.lastActivity = Math.max(s.lastActivity, o.lastWriteAt);
-			if (!s.fromHooks && s.status !== guess) {
-				s.status = guess;
+	track(agents, now) {
+		const listed = new Set(agents.map((a) => a.sessionId));
+		for (const id of [...this.#sessions.keys()]) if (!listed.has(id)) this.#end(id);
+		for (const a of [...agents].sort((x, y) => x.startedAt - y.startedAt)) {
+			const status = STATUS_OF[a.status];
+			const s = this.#sessions.get(a.sessionId);
+			if (!s) {
+				this.#add(a.sessionId, folderName(a.cwd ?? ""), status ?? "working", now);
+			} else if (status && status !== s.status) {
+				s.status = status;
 				s.since = now;
 				s.seen = false;
+				if (ALERTING.has(status)) this.#alerting.add(s.sessionId);
 			}
 		}
 	}
 
-	/** A new live session, in the lowest free slot or waiting for one. */
-	#add(id, project, status, now) {
-		const s = {
-			sessionId: id,
-			project,
-			status,
-			since: now,
-			seen: false,
-			agents: 0,
-			context: null,
-			slot: this.#freeSlot(),
-			lastActivity: now,
-			fromHooks: false,
-		};
-		this.#sessions.set(id, s);
-		return s;
+	/**
+	 * Takes per-session transcript context: `[{ sessionId, context }]`. It only
+	 * fills in live sessions; transcripts never make a session live.
+	 */
+	observe(sessions) {
+		for (const o of sessions) {
+			const s = this.#sessions.get(o.sessionId);
+			if (s) s.context = o.context;
+		}
 	}
 
-	/** The key for `slot` was pressed: a Done session there counts as seen. */
+	/**
+	 * The key for `slot` was pressed: a Done or Needs you session there counts
+	 * as seen (dimmed, or no longer blinking) until its status next changes.
+	 */
 	acknowledge(slot) {
-		for (const s of this.#sessions.values()) if (s.slot === slot && s.status === "done") s.seen = true;
+		for (const s of this.#sessions.values()) if (s.slot === slot && ALERTING.has(s.status)) s.seen = true;
+	}
+
+	/**
+	 * The live sessions that hold a slot, as the keys draw them, and the slots
+	 * to flash: those whose session moved to Needs you or Done since the last
+	 * snapshot. Taking a snapshot clears the alerts.
+	 */
+	snapshot(now) {
+		const slots = [...this.#sessions.values()]
+			.filter((s) => s.slot !== null)
+			.map(({ slot, sessionId, project, status, since, seen, context }) => ({
+				slot,
+				sessionId,
+				project,
+				status,
+				since,
+				seen,
+				context,
+			}));
+		const alerts = slots.filter((s) => this.#alerting.has(s.sessionId)).map((s) => s.slot);
+		this.#alerting.clear();
+		return { slots, alerts };
+	}
+
+	/** A new live session, in the lowest free slot or waiting for one. */
+	#add(id, project, status, now) {
+		this.#sessions.set(id, { sessionId: id, project, status, since: now, seen: false, context: null, slot: this.#freeSlot() });
 	}
 
 	/** The session leaves its slot, and the oldest waiting session takes it. */
@@ -143,29 +115,5 @@ export class SessionBoard {
 		const taken = new Set([...this.#sessions.values()].map((s) => s.slot));
 		for (let slot = 1; slot <= this.#slotCount; slot++) if (!taken.has(slot)) return slot;
 		return null;
-	}
-
-	/**
-	 * The live sessions that hold a slot, as the keys draw them, and the slots
-	 * to flash: those whose session moved to Needs you or Done since the last
-	 * snapshot. Taking a snapshot clears the alerts.
-	 */
-	snapshot(now) {
-		for (const s of [...this.#sessions.values()]) if (now - s.lastActivity >= LIVE_MS) this.#end(s.sessionId);
-		const slots = [...this.#sessions.values()]
-			.filter((s) => s.slot !== null)
-			.map(({ slot, sessionId, project, status, since, seen, agents, context }) => ({
-				slot,
-				sessionId,
-				project,
-				status,
-				since,
-				seen,
-				agents,
-				context,
-			}));
-		const alerts = slots.filter((s) => this.#alerting.has(s.sessionId)).map((s) => s.slot);
-		this.#alerting.clear();
-		return { slots, alerts };
 	}
 }

@@ -1,0 +1,38 @@
+// The Session Status key: draws one slot of the SessionBoard snapshot.
+import { AMBER, DIM, GREEN, RED, card, clip, formatDuration, formatTokens, gauge } from "./render.js";
+import { SMART_ZONE, SMART_ZONE_WARNING } from "./context-key.js";
+
+const BLUE = "#539BF5";
+
+/** Headline and its color for each session status. */
+const HEADLINES = {
+	working: ["working", BLUE],
+	"needs-you": ["needs you", RED],
+	done: ["done", GREEN],
+};
+
+/**
+ * The face for `view`, one slot from SessionBoard's snapshot, or undefined
+ * when slot number `slot` holds no session. A Needs you session not yet
+ * pressed blinks: with `blink` set, this is its lit frame, solid red.
+ */
+export function sessionStatusFace(view, slot, now, { blink = false } = {}) {
+	if (!view) return card(`SLOT ${slot}`, "—", "no session", DIM);
+	const [headline, color] = HEADLINES[view.status];
+	const used = view.context?.used ?? null;
+	const barColor = used === null ? DIM : used >= SMART_ZONE ? RED : used >= SMART_ZONE_WARNING ? AMBER : GREEN;
+	// Once it stops, how long it has waited for you.
+	const extra = view.status !== "working" ? formatDuration(now - view.since) : null;
+	const lit = blink && view.status === "needs-you" && !view.seen;
+	return gauge({
+		label: clip(view.project || `SLOT ${slot}`, 13),
+		headline,
+		// Pressing dims Done; Needs you stays red, it just stops blinking.
+		headlineColor: lit ? "#FFFFFF" : view.seen && view.status === "done" ? DIM : color,
+		background: lit ? RED : undefined,
+		textColor: lit ? "#FFFFFF" : null,
+		fill: used === null ? 0 : used / SMART_ZONE,
+		barColor,
+		detail: [used === null ? null : formatTokens(used), extra].filter(Boolean).join(" · "),
+	});
+}
