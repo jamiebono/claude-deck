@@ -11,6 +11,9 @@ import { parseAgents } from "./agents.js";
 import { ApprovalQueue } from "./approval-queue.js";
 import { ApprovalListener } from "./approval-listener.js";
 import { APPROVAL_PORT, HookSettings } from "./hook-settings.js";
+import { HealthKey } from "./health-key.js";
+import { HealthReader } from "./health-reader.js";
+import { STATUS_PAGE_URL, fetchServiceStatus } from "./service-status.js";
 
 const REFRESH_MS = 15_000;
 const reader = new TranscriptReader();
@@ -385,6 +388,60 @@ async function sendApprovalStatus(error = null) {
 
 const approveAction = new ApproveAction();
 
+
+/**
+ * The Service Health action. Its status comes from Anthropic's public status
+ * page, read on its own schedule (ADR 0008).
+ */
+class HealthAction extends StatKey {
+	/** The IDs of the Service Health keys on the deck right now. */
+	#shown = new Set();
+
+	/** The first key to come into view asks for a fresh status; later ones read only if a read is due. */
+	async onWillAppear(ev) {
+		const first = this.#shown.size === 0;
+		this.#shown.add(ev.action.id);
+		await super.onWillAppear(ev);
+		await readHealth({ forced: first });
+	}
+
+	onWillDisappear(ev) {
+		this.#shown.delete(ev.action.id);
+		super.onWillDisappear(ev);
+	}
+
+	/** A press opens the status page in the browser and asks for a fresh status. */
+	async onKeyDown(ev) {
+		streamDeck.system.openUrl(STATUS_PAGE_URL).catch((err) => streamDeck.logger.error(`opening the status page failed: ${err}`));
+		await readHealth({ forced: true });
+		await super.onKeyDown(ev);
+	}
+}
+
+const healthReader = new HealthReader({ fetchStatus: fetchServiceStatus });
+const healthKey = new HealthKey();
+const healthAction = new HealthAction("com.jamiebono.claude-deck.service-health", () => healthKey.face());
+let loggedHealthFailure = null;
+
+/**
+ * Reads the status page if a read is due (or allowed, when a press or a first
+ * key forces one), then redraws the Service Health keys and flashes them if
+ * an incident just began.
+ */
+async function readHealth({ forced = false } = {}) {
+	try {
+		await (forced ? healthReader.force() : healthReader.poll());
+		if (healthReader.failure !== loggedHealthFailure) {
+			loggedHealthFailure = healthReader.failure;
+			streamDeck.logger.info(loggedHealthFailure ? `status page read failed: ${loggedHealthFailure}` : "status page read ok");
+		}
+		const { alert } = healthKey.update(healthReader.latest, { failed: healthReader.failure !== null });
+		await Promise.all([healthAction.draw(), alert && healthAction.alert()]);
+	} catch (err) {
+		streamDeck.logger.error(`status page read failed: ${err?.stack ?? err}`);
+	}
+}
+
 const contextKey = new ContextKey();
 const contextAction = new StatKey("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings));
 const keys = [
@@ -393,6 +450,7 @@ const keys = [
 	new StatKey("com.jamiebono.claude-deck.window", renderWindow),
 	usageAction,
 	sessionAction,
+	healthAction,
 ];
 
 async function refresh() {
@@ -401,6 +459,7 @@ async function refresh() {
 	try {
 		// Not awaited: starting Claude Code takes seconds, and the other keys shouldn't wait for it.
 		if (usageAction.visible) readUsage();
+		if (healthAction.visible) readHealth();
 		latest = await reader.read();
 		const { alert: leftSmartZone } = contextKey.update(latest);
 		board.observe(latest.sessions);

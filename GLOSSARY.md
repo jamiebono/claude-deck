@@ -70,3 +70,11 @@ _Avoid_: Context size, max context
 **Smart zone**:
 The first stretch of a session's context, about 150k tokens, where the model still reasons well. It is the same absolute amount whatever the context window's size.
 _Avoid_: Safe zone, good context
+
+**Service status**:
+What Anthropic's public status page says about Claude as a whole: no incident, or an incident that is minor, major or critical. It is about Anthropic's services, not about anything on this computer.
+_Avoid_: Health, uptime, outage (for the status as a whole)
+
+**Incident**:
+A problem with Claude's services that Anthropic has posted on its status page. The service status shows how serious the worst current one is.
+_Avoid_: Outage, downtime

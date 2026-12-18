@@ -1,6 +1,6 @@
 # Claude Deck
 
-A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer. Approve listens for Claude Code's permission prompts on `127.0.0.1` only; see [Approvals](#approvals).
+A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer. Service Health is the one key that calls the network itself: it reads Anthropic's public status page, a public address that needs no login, and sends nothing about you. Approve listens for Claude Code's permission prompts on `127.0.0.1` only; see [Approvals](#approvals).
 
 ![The four keys: Today's Tokens, Session Context, 5-Hour Window and Usage Left](docs/images/keys.png)
 
@@ -12,8 +12,9 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains, a tick marking pace, and the time the limit resets |
 | **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar |
 | **Approve** | Installs the hook that lets the deck answer permission prompts, and listens for it while it's on the deck. See [Approvals](#approvals) |
+| **Service Health** | Whether Anthropic's status page reports an incident on Claude: `OK`, or how serious the incident is, with its description |
 
-The keys refresh every 15 seconds, and pressing any key but Approve refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status). While an Approve key is on the deck, the plugin also does that check, for [Approvals](#approvals).
+The keys refresh every 15 seconds, and pressing any key but Approve refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status). While an Approve key is on the deck, the plugin also does that check, for [Approvals](#approvals). Service Health reads every 5 minutes; see [Service Health](#service-health).
 
 ## Install
 
@@ -144,6 +145,32 @@ Nothing else in the file changes, although the file is written back with two-spa
 
 In every case except approve and deny, the plugin's reply makes no decision, and only your answer in the app counts. Questions (AskUserQuestion, ExitPlanMode) get that reply at once, so you always answer them in the app. So does a request over 4 MB, such as a Write with a very large file in it. An `ask` rule in your own settings can still override the deck's approve. When it does, the app's prompt stays up.
 
+## Service Health
+
+![Service Health keys: OK (green), a minor incident (amber), a major incident (red), and no data](docs/images/service-health.png)
+
+The Service Health key shows Anthropic's published **service status** for Claude, so you can tell a slow or failing session apart from an incident on Anthropic's side.
+
+| Headline | Means |
+| --- | --- |
+| `OK` (green), `operational` | The status page reports no incident |
+| `minor` (amber) | A minor incident |
+| `major` (red) | A major incident |
+| `critical` (red) | A critical incident |
+| `—` / `no data` | No good read yet, or the latest read failed and the last good one is more than 15 minutes old |
+
+During an incident the bottom line is the status page's own description, shortened to fit (`Partial System …`). If the page ever reports a level not listed here, the key shows it in amber under its own name.
+
+When the status goes from no incident to any incident, every Service Health key flashes the Stream Deck alert once. It flashes again only after the status has gone back to no incident and a new incident starts. Starting the plugin during an incident doesn't alert.
+
+Pressing the key opens [status.claude.com](https://status.claude.com) in your browser and reads the status again.
+
+**Where it comes from.** The plugin reads `https://status.claude.com/api/v2/status.json` ([ADR 0008](docs/adr/0008-service-health-reads-the-public-status-page.md)). It's a public address that anyone can read without logging in, and the request sends no login, cookie or anything about you. Every other key stays off the network.
+
+**When it reads.** Every 5 minutes while at least one Service Health key is on the deck, and as soon as the first one appears. Pressing the key reads straight away, but never within 30 seconds of the previous read. The plugin never reads while no Service Health key is visible.
+
+**When a read fails.** The key keeps its last status for up to 15 minutes after that status was read. After that it shows `—` and `no data` until a read works again. A key that comes back into view after a while shows its last status until its first read is in, unless that read fails.
+
 ## Develop
 
 Requires Node 24+ and Stream Deck 7.1+.
@@ -152,8 +179,8 @@ Requires Node 24+ and Stream Deck 7.1+.
 npm install
 npm test           # unit tests for parsing, windows and rendering
 npm run build      # bundles src/ into com.jamiebono.claude-deck.sdPlugin/bin/plugin.js
-npm run link       # symlinks the plugin into Stream Deck (once)
-npm run restart    # reloads the plugin after a rebuild
+npm run link       # points Stream Deck at this checkout's plugin folder
+npm run restart    # asks Stream Deck to restart the plugin; not reliable, see below
 npm run validate   # checks the manifest
 npm run icons      # re-renders the PNG plugin icon from icon.svg
 npm run pack       # checks, then writes dist/Claude-Deck-<version>.streamDeckPlugin to share
@@ -162,7 +189,7 @@ npm run screenshots # re-renders the README's key images in docs/images
 
 To check approvals by hand without Stream Deck, take every Approve key off the deck, install the hook, then run `node scripts/approval-harness.js`. It holds permission prompts like the plugin does. Type `a` or `d` and Enter to approve or deny the oldest one.
 
-A newly linked plugin appears only after the Stream Deck app is restarted.
+Stream Deck runs the plugin from one linked folder at a time. `npm run link` links the checkout you run it in, and switches the link if another checkout or worktree held it. To load a new build, a newly linked folder, or a changed manifest (such as a new action), quit and reopen the Stream Deck app. `npm run restart` reports success but has been seen to leave the old plugin running.
 
 ## Contributing
 
