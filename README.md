@@ -1,6 +1,6 @@
 # Claude Deck
 
-A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer.
+A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer. Approve listens for Claude Code's permission prompts on `127.0.0.1` only; see [Approvals](#approvals).
 
 ![The four keys: Today's Tokens, Session Context, 5-Hour Window and Usage Left](docs/images/keys.png)
 
@@ -11,6 +11,7 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains, a tick marking pace, and the time the limit resets |
 | **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar |
+| **Approve** | Installs the hook that lets the deck answer permission prompts, and listens for it while it's on the deck. See [Approvals](#approvals) |
 
 The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status).
 
@@ -115,6 +116,34 @@ The top line is the session's project folder. The bar and its colours are the se
 
 **Where it comes from.** While at least one Session Status key is on the deck, the plugin runs `claude agents --json` every 2 seconds ([ADR 0006](docs/adr/0006-session-status-comes-from-claude-agents.md)). That's Claude Code's list of the sessions running on this computer, with whether each is busy, waiting or idle, and what a waiting one is waiting for. It needs no setup and changes nothing in Claude Code's settings. The plugin finds `claude` the same way as for [Usage Left](#usage-left). Background agents (`claude agents` in agent view) aren't shown. If a check fails, the keys keep the sessions they last knew. The output of `claude agents --json` isn't documented, so a Claude Code update could break this key.
 
+## Approvals
+
+The Approve key is the start of answering Claude Code's permission prompts from the deck ([ADR 0007](docs/adr/0007-approvals-come-from-a-permission-request-hook.md)). For now it sets up the hook and the listener behind it. The keys that show a waiting prompt and approve or deny it come next.
+
+**What gets added to `settings.json`.** Open the Approve key's settings and press **Install**. The plugin copies your Claude Code user settings file (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`) to `settings.json.claude-deck.bak` next to it, then adds this one entry under `hooks`:
+
+```json
+"PermissionRequest": [
+  { "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:47619/permission", "timeout": 600 }] }
+]
+```
+
+Nothing else in the file changes, although the file is written back with two-space indentation. If the entry is already there, Install does nothing. If the file isn't valid JSON, neither button touches it, and the settings page says so. The settings page also says whether the entry is installed. Claude Code may only pick the hook up in sessions started after you install it.
+
+**How to remove it.** Press **Remove** in the same place. It deletes only the plugin's hook, found by its URL, and leaves your own hooks as they are. To undo by hand, delete that entry, or restore `settings.json.claude-deck.bak` if you've changed nothing since.
+
+**The listener.** While at least one Approve key is on the deck, the plugin listens on `127.0.0.1:47619`, the loopback address only, so nothing off this computer can reach it. It never sends anything anywhere. The port is fixed, because it's written into `settings.json`. If another program holds it, the settings page says the port is taken rather than the plugin picking another one. With no Approve key on the deck, nothing listens. The hook's request then fails, and the app's own prompt carries on as if the hook weren't there. Claude Code notes the failure in the session's transcript but doesn't stop.
+
+**What it does with a permission prompt.** Claude Code still shows its own prompt, and whichever answers first, you in the app or the deck, wins. The plugin holds each permission prompt, oldest first, until one of these happens:
+
+- the deck approves it once or denies it. A deny tells Claude `Denied from Stream Deck` and lets it carry on. The deck never writes an "always allow" rule.
+- you answer it in the app. The plugin notices within a few seconds, from `claude agents --json`, when the session stops waiting on a permission prompt.
+- the session ends.
+- Claude Code stops waiting on the hook.
+- 590 seconds pass, just inside the hook's 600-second timeout.
+
+In every case except approve and deny, the plugin's reply makes no decision, and only your answer in the app counts. Questions (AskUserQuestion, ExitPlanMode) get that reply at once, so you always answer them in the app. An `ask` rule in your own settings can still override the deck's approve. When it does, the app's prompt stays up.
+
 ## Develop
 
 Requires Node 24+ and Stream Deck 7.1+.
@@ -130,6 +159,8 @@ npm run icons      # re-renders the PNG plugin icon from icon.svg
 npm run pack       # checks, then writes dist/Claude-Deck-<version>.streamDeckPlugin to share
 npm run screenshots # re-renders the README's key images in docs/images
 ```
+
+To check approvals by hand without Stream Deck, take any Approve key off the deck, install the hook, then run `node scripts/approval-harness.js`. It holds permission prompts like the plugin does. Type `a` or `d` and Enter to approve or deny the oldest one.
 
 A newly linked plugin appears only after the Stream Deck app is restarted.
 

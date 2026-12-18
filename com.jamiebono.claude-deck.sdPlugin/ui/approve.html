@@ -1,0 +1,97 @@
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8" />
+	<title>Approve</title>
+	<style>
+		body {
+			margin: 0;
+			padding: 8px 12px;
+			background: #2d2d2d;
+			color: #d8d8d8;
+			font: 9pt "Segoe UI", -apple-system, Helvetica, Arial, sans-serif;
+		}
+		.row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+		label { flex: 0 0 90px; text-align: right; color: #969696; }
+		.value { flex: 1; }
+		button {
+			background: #3d3d3d;
+			color: #d8d8d8;
+			border: none;
+			border-radius: 3px;
+			padding: 4px 12px;
+			font: inherit;
+			cursor: pointer;
+		}
+		button:disabled { opacity: 0.5; cursor: default; }
+		p { margin: 0 0 8px 98px; color: #969696; line-height: 1.4; }
+		.ok { color: #57ab5a; }
+		.warn { color: #e3b341; }
+		code { color: #d8d8d8; }
+	</style>
+</head>
+<body>
+	<div class="row">
+		<label>Hook</label>
+		<span class="value" id="hook">…</span>
+	</div>
+	<div class="row">
+		<label></label>
+		<button id="install">Install</button>
+		<button id="remove">Remove</button>
+	</div>
+	<p>Install adds one PermissionRequest hook to your Claude Code <code>settings.json</code>, after copying the file to <code>settings.json.claude-deck.bak</code>. Remove deletes only that hook. Neither changes anything else in the file.</p>
+	<p id="error" class="warn" hidden></p>
+	<div class="row">
+		<label>Listener</label>
+		<span class="value" id="listener">…</span>
+	</div>
+	<p>While this key is on the deck, the plugin listens for the hook on 127.0.0.1 only. Nothing off this computer can reach it.</p>
+
+	<script>
+		// Stream Deck calls this when it opens the Property Inspector. This page only
+		// talks to Stream Deck on localhost.
+		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionInfo) {
+			const { action } = JSON.parse(actionInfo);
+			const $ = (id) => document.getElementById(id);
+			const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+			socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+
+			for (const command of ["install", "remove"]) {
+				$(command).addEventListener("click", () => {
+					$("install").disabled = $("remove").disabled = true;
+					socket.send(JSON.stringify({ event: "sendToPlugin", action, context: uuid, payload: { command } }));
+				});
+			}
+
+			// The plugin sends the hook's and the listener's state when this page opens and after each button.
+			socket.onmessage = (message) => {
+				const { event, payload } = JSON.parse(message.data);
+				if (event !== "sendToPropertyInspector" || !payload) return;
+				const hook = $("hook");
+				hook.textContent = payload.installed ? "Installed" : "Not installed";
+				hook.className = `value ${payload.installed ? "ok" : "warn"}`;
+				$("install").disabled = payload.installed;
+				$("remove").disabled = !payload.installed;
+				$("error").textContent = payload.error ?? "";
+				$("error").hidden = !payload.error;
+
+				const listener = $("listener");
+				if (payload.listening) {
+					listener.textContent = `Listening on port ${payload.port}`;
+					listener.className = "value ok";
+				} else if (payload.portFailure === "EADDRINUSE") {
+					listener.textContent = `Port ${payload.port} is taken by another program. Close it, then take this key off the deck and put it back.`;
+					listener.className = "value warn";
+				} else if (payload.portFailure) {
+					listener.textContent = `Couldn't listen on port ${payload.port}: ${payload.portFailure}`;
+					listener.className = "value warn";
+				} else {
+					listener.textContent = "Not listening";
+					listener.className = "value";
+				}
+			};
+		}
+	</script>
+</body>
+</html>
