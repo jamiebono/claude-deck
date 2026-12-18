@@ -12,5 +12,5 @@ A read on 2026-12-18 returned `{"page": {...}, "status": {"indicator": "none", "
 ## Consequences
 
 - The plugin reads the page every 5 minutes while a Service Health key is visible, once when the first one appears, and on a press, at most once every 30 seconds. It never reads while no Service Health key is visible.
-- `src/service-status.js` is the only code that knows the address and the answer's shape. An indicator the page didn't use before shows amber under its own name, so a new value isn't mistaken for "no incident".
-- A failed read keeps the last status for up to 15 minutes, then the key shows `no data`. It never shows a status as current when the plugin can't reach the page.
+- `src/service-status.js` is the only code that knows the address and the answer's JSON shape. `src/health-key.js` knows what the documented indicators mean for the face. An indicator the page didn't use before shows amber under its own name, so a new value isn't mistaken for "no incident".
+- After a failed read the key keeps the last status until it is 15 minutes old, then shows `no data`, so it never shows an old status once the plugin has found it can't reach the page. Until a read fails, an old status still shows, so a key coming back into view doesn't blank while its first read is on the way.

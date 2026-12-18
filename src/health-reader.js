@@ -3,9 +3,9 @@
 import { parseServiceStatus } from "./service-status.js";
 
 /** How often the status page is read while a Service Health key is visible. */
-export const HEALTH_READ_EVERY_MS = 5 * 60 * 1000;
+export const STATUS_READ_EVERY_MS = 5 * 60 * 1000;
 /** The least time between two reads, however often a key is pressed. */
-export const HEALTH_FORCED_READ_GAP_MS = 30 * 1000;
+export const STATUS_FORCED_READ_GAP_MS = 30 * 1000;
 
 export class HealthReader {
 	#fetchStatus;
@@ -33,14 +33,14 @@ export class HealthReader {
 		this.#now = now;
 	}
 
-	/** Reads, unless a read started within the last HEALTH_READ_EVERY_MS. */
+	/** Reads, unless a read started within the last STATUS_READ_EVERY_MS. */
 	poll() {
-		return this.#readUnlessWithin(HEALTH_READ_EVERY_MS);
+		return this.#readUnlessWithin(STATUS_READ_EVERY_MS);
 	}
 
-	/** Reads now, for a key press or a key appearing, unless one started within HEALTH_FORCED_READ_GAP_MS. */
+	/** Reads now, for a key press or a key appearing, unless one started within STATUS_FORCED_READ_GAP_MS. */
 	force() {
-		return this.#readUnlessWithin(HEALTH_FORCED_READ_GAP_MS);
+		return this.#readUnlessWithin(STATUS_FORCED_READ_GAP_MS);
 	}
 
 	/** Never two reads at once: while one is running, every caller waits for that one. */

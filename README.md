@@ -124,11 +124,11 @@ The Service Health key shows Anthropic's published **service status** for Claude
 
 | Headline | Means |
 | --- | --- |
-| `OK` (green) | The status page reports no incident |
+| `OK` (green), `operational` | The status page reports no incident |
 | `minor` (amber) | A minor incident |
 | `major` (red) | A major incident |
 | `critical` (red) | A critical incident |
-| `—` / `no data` | No good read yet, or the latest one is more than 15 minutes old |
+| `—` / `no data` | No good read yet, or the latest read failed and the last good one is more than 15 minutes old |
 
 During an incident the bottom line is the status page's own description, shortened to fit (`Partial System …`). If the page ever reports a level not listed here, the key shows it in amber under its own name.
 
@@ -140,7 +140,7 @@ Pressing the key opens [status.claude.com](https://status.claude.com) in your br
 
 **When it reads.** Every 5 minutes while at least one Service Health key is on the deck, and as soon as the first one appears. Pressing the key reads straight away, but never within 30 seconds of the previous read. The plugin never reads while no Service Health key is visible.
 
-**When a read fails.** The key keeps its last status for up to 15 minutes after that status was read. After that it shows `—` and `no data` until a read works again.
+**When a read fails.** The key keeps its last status for up to 15 minutes after that status was read. After that it shows `—` and `no data` until a read works again. A key that comes back into view after a while shows its last status until its first read is in, unless that read fails.
 
 ## Develop
 

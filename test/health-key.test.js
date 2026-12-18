@@ -13,10 +13,10 @@ const GREY = "#9B9893";
 /** A good read of the status page, taken at `readAt`. */
 const reading = (indicator, description, readAt = now) => ({ status: { indicator, description }, readAt });
 
-/** What a key shows at `at` after one read. */
-function faceFor(r, at = now) {
+/** What a key shows at `at` after one read, and whether the latest read since then `failed`. */
+function faceFor(r, at = now, { failed = false } = {}) {
 	const key = new HealthKey();
-	key.update(r);
+	key.update(r, { failed });
 	return read(key.face(at));
 }
 
@@ -58,12 +58,25 @@ test("an indicator the page didn't use before shows amber, by its own name", () 
 	assert.equal(face.headlineColor, AMBER);
 });
 
-test("a status more than 15 minutes old shows no data", () => {
+test("once the latest read has failed, a status more than 15 minutes old shows no data", () => {
 	const r = reading("major", "Partial System Outage");
-	assert.equal(faceFor(r, now + 15 * MINUTE).headline, "major");
-	const stale = faceFor(r, now + 15 * MINUTE + 1);
+	assert.equal(faceFor(r, now + 15 * MINUTE, { failed: true }).headline, "major");
+	const stale = faceFor(r, now + 15 * MINUTE + 1, { failed: true });
 	assert.equal(stale.headline, "—");
+	assert.equal(stale.headlineColor, GREY);
 	assert.equal(stale.detail, "no data");
+});
+
+test("an old status whose latest read didn't fail still shows, as when a key comes back into view", () => {
+	const key = new HealthKey();
+	key.update(reading("none", "All Systems Operational"));
+	assert.equal(read(key.face(now + 60 * MINUTE)).headline, "OK");
+	// The read on coming back fails: now the old status goes.
+	key.update(null, { failed: true });
+	assert.equal(read(key.face(now + 60 * MINUTE)).headline, "—");
+	// A good read brings it back.
+	key.update(reading("none", "All Systems Operational", now + 61 * MINUTE));
+	assert.equal(read(key.face(now + 61 * MINUTE)).headline, "OK");
 });
 
 test("going from no incident to any incident alerts once", () => {

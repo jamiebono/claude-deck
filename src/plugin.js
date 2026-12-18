@@ -328,7 +328,7 @@ async function readHealth({ forced = false } = {}) {
 			loggedHealthFailure = healthReader.failure;
 			streamDeck.logger.info(loggedHealthFailure ? `status page read failed: ${loggedHealthFailure}` : "status page read ok");
 		}
-		const { alert } = healthKey.update(healthReader.latest);
+		const { alert } = healthKey.update(healthReader.latest, { failed: healthReader.failure !== null });
 		await Promise.all([healthAction.draw(), alert && healthAction.alert()]);
 	} catch (err) {
 		streamDeck.logger.error(`status page read failed: ${err?.stack ?? err}`);
