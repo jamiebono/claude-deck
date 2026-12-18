@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && { [ -d node_modules ] || npm ci --no-audit --no-fund --silent; } 2>/dev/null || true",
+            "timeout": 300,
+            "statusMessage": "Installing dependencies for this checkout..."
+          }
+        ]
+      }
+    ]
+  }
+}

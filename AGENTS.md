@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues for jamiebono/claude-deck (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for jamiebono/claude-deck. Read one with `gh issue view <n> --json number,title,body,labels,comments` (plain `--comments` prints nothing off a terminal). Every other `gh` operation: `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
