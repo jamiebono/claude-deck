@@ -25,6 +25,33 @@ export function formatDuration(ms) {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/**
+ * Wraps `text` into at most `maxLines` lines of `width` characters, breaking
+ * at spaces where it can. A word longer than a line is broken mid-word. What
+ * doesn't fit ends the last line with …
+ */
+export function wrapLines(text, width, maxLines) {
+	const lines = [];
+	let line = "";
+	for (let word of String(text).trim().split(/\s+/).filter(Boolean)) {
+		if (line && line.length + 1 + word.length <= width) {
+			line += ` ${word}`;
+			continue;
+		}
+		if (line) lines.push(line);
+		while (word.length > width) {
+			lines.push(word.slice(0, width));
+			word = word.slice(width);
+		}
+		line = word;
+	}
+	if (line) lines.push(line);
+	if (lines.length <= maxLines) return lines;
+	// Cut the rest to fit, with no space left dangling before the …
+	const rest = lines.slice(maxLines - 1).join(" ");
+	return [...lines.slice(0, maxLines - 1), `${rest.slice(0, width - 1).trimEnd()}…`];
+}
+
 export function text(x, y, size, fill, content, weight = 400) {
 	return `<text x="${x}" y="${y}" text-anchor="middle" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(content)}</text>`;
 }
@@ -44,6 +71,24 @@ export function card(label, value, detail, valueColor = "#FFFFFF") {
 	);
 }
 
+/** The most lines a gauge's label can take: two, for a session title. */
+export const MAX_LABEL_LINES = 2;
+/** Size of a gauge's one-line label, in pixels. */
+const LABEL_PX = 16;
+
+/**
+ * A gauge's label: one line at the usual size, or an array of up to two lines
+ * at `size` pixels (a session title), stacked above the headline.
+ */
+function labelLines(label, fill, size) {
+	const lines = !Array.isArray(label)
+		? [text(72, 28, LABEL_PX, fill, label, 700)]
+		: label.length === 1
+			? [text(72, 28, size, fill, label[0], 700)]
+			: label.slice(0, MAX_LABEL_LINES).map((l, i) => text(72, 7 + size + i * (size + 2), size, fill, l, 700));
+	return `<g class="label">${lines.join("")}</g>`;
+}
+
 /** Width of a full bar on a gauge face, in pixels. */
 const BAR_W = 112;
 /** Width of a gauge's tick mark, in pixels. */
@@ -54,15 +99,17 @@ const TICK_W = 3;
  * line. An empty bar keeps a sliver so its color still shows. `background`
  * and `textColor` repaint the whole face, for a key that has to grab attention.
  * `tick`, from 0 to 1, marks a point along the bar; null draws none.
+ * `label` is one line, or an array of up to two lines (a session title) at
+ * `labelSize` pixels.
  */
-export function gauge({ label, headline, headlineColor = "#FFFFFF", fill, barColor, detail, background = BG, textColor = null, tick = null }) {
+export function gauge({ label, labelSize = LABEL_PX, headline, headlineColor = "#FFFFFF", fill, barColor, detail, background = BG, textColor = null, tick = null }) {
 	const barW = Math.max(4, Math.round(BAR_W * Math.min(Math.max(fill, 0), 1)));
 	// A thin white mark across the bar at `tick` (0 to 1), edged in the
 	// background color so it shows on every bar color and on the track.
 	const tickX = tick === null ? null : 16 + BAR_W * Math.min(Math.max(tick, 0), 1) - TICK_W / 2;
 	const size = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
 	return key(
-		text(72, 28, 16, textColor ?? ORANGE, label, 700) +
+		labelLines(label, textColor ?? ORANGE, labelSize) +
 			text(72, 74, size, headlineColor, headline, 700) +
 			`<rect x="16" y="88" width="${BAR_W}" height="10" rx="5" fill="${TRACK}"/>` +
 			`<rect x="16" y="88" width="${barW}" height="10" rx="5" fill="${barColor}"/>` +

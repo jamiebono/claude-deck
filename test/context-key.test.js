@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseLine, summarize } from "../src/stats.js";
 import { ContextKey } from "../src/context-key.js";
+import { wrapLines } from "../src/render.js";
 import { read } from "./read-face.js";
 
 const now = new Date(2026, 10, 30, 14, 30, 0).getTime();
@@ -230,4 +231,82 @@ test("exactly 200k still fits a 200k context window", () => {
 	const face = windowFaceFor(200_000, {}, { contextWindow: "200k" });
 	assert.equal(face.headline, "100%");
 	assert.equal(face.detail, "200k/200k");
+});
+
+test("wrapLines breaks at spaces, keeps a short title on one line, and cuts the overflow with …", () => {
+	assert.deepEqual(wrapLines("Fix tests", 17, 2), ["Fix tests"]);
+	assert.deepEqual(wrapLines("Add session titles to the key", 17, 2), ["Add session", "titles to the key"]);
+	const cut = wrapLines("Show which session the Session Context key is tracking", 17, 2);
+	assert.equal(cut.length, 2);
+	assert.equal(cut[0], "Show which");
+	assert.ok(cut[1].endsWith("…") && cut[1].length <= 17, cut[1]);
+	// A word longer than a line is broken, not dropped.
+	assert.deepEqual(wrapLines("supercalifragilisticexpialidocious", 17, 2), ["supercalifragilis", "ticexpialidocious"]);
+});
+
+/** Stats whose session has `title`. */
+const titled = (title) => {
+	const s = stats(47_000);
+	s.context.title = title;
+	return s;
+};
+
+test("the key shows the session title on up to two lines, in place of the project", () => {
+	const key = new ContextKey();
+	key.update(titled("Approvals from the deck keys"));
+	const face = read(key.face());
+	assert.deepEqual(face.labelLines, ["Approvals from", "the deck keys"]);
+	assert.equal(face.headline, "103k left");
+});
+
+test("a title too long for two lines ends with …", () => {
+	const key = new ContextKey();
+	key.update(titled("Show which session the Session Context key is tracking"));
+	const { labelLines } = read(key.face());
+	assert.equal(labelLines.length, 2);
+	assert.ok(labelLines[1].endsWith("…"));
+});
+
+test("a session with no title still shows its project", () => {
+	const key = new ContextKey();
+	key.update(titled(""));
+	const face = read(key.face());
+	assert.equal(face.title, "demo");
+	assert.deepEqual(face.labelLines, ["demo"]);
+});
+
+/** The face of a key with a 29-character title and these settings. */
+const titledFace = (settings) => {
+	const key = new ContextKey();
+	key.update(titled("Approvals from the deck keys!"));
+	return read(key.face(settings));
+};
+
+test("by default the title is medium: 14px on up to two lines of 16 characters", () => {
+	const face = titledFace({});
+	assert.equal(face.labelSize, 14);
+	assert.deepEqual(face.labelLines, ["Approvals from", "the deck keys!"]);
+});
+
+test("Title size picks the text size, and how many characters fit on a line", () => {
+	const small = titledFace({ titleSize: "small" });
+	assert.equal(small.labelSize, 12);
+	assert.deepEqual(small.labelLines, ["Approvals from", "the deck keys!"]);
+	const large = titledFace({ titleSize: "large" });
+	assert.equal(large.labelSize, 16);
+	assert.ok(large.labelLines.every((l) => l.length <= 14), large.labelLines.join("|"));
+	assert.equal(large.labelLines.length, 2);
+});
+
+test("Title lines set to one keeps the title on one line, cut with …", () => {
+	const face = titledFace({ titleLines: "1" });
+	assert.equal(face.labelLines.length, 1);
+	assert.equal(face.labelLines[0], "Approvals from…");
+	assert.equal(face.headline, "103k left");
+});
+
+test("unknown title settings fall back to medium on two lines", () => {
+	const face = titledFace({ titleSize: "huge", titleLines: "7" });
+	assert.equal(face.labelSize, 14);
+	assert.equal(face.labelLines.length, 2);
 });
