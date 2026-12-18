@@ -54,7 +54,7 @@ The default profile is a layout for everyday use with Claude Code:
 - **Gauges:** Usage Left for the 5-hour, weekly and Fable limits, 5-Hour Window, Session Context and Service Health.
 - **Skills:** `/retro`, `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement-spec`, `/research`, `/triage`, `/handoff`, `/compact`, Esc and Win+H dictation.
 
-The slash-command keys are Stream Deck's own **Text** keys, and Esc and dictation its **Hotkey** keys, so you can change them in the app. A skill key types the command and a space and stops, so you can add the issue number or question; `/clear` and `/compact` press Enter too. They type into whichever window has focus, so click the Claude Code session first. Approve and Deny don't need that: they answer the oldest held permission prompt, whatever window is in front.
+The slash-command keys are Stream Deck's own **Text** keys, and Esc and dictation its **Hotkey** keys, so you can change them in the app. Each has an icon in the same style as the plugin's keys. A skill key types the command and a space and stops, so you can add the issue number or question; `/clear` and `/compact` press Enter too. They type into whichever window has focus, so click the Claude Code session first. Approve and Deny don't need that: they answer the oldest held permission prompt, whatever window is in front.
 
 The skill keys type `/mattpocock-skills:<name>`, from [Matt Pocock's skills](https://github.com/mattpocock/skills) plugin. Without it, change or remove them. The profile is for the 15-key Stream Deck; on other models, drag the keys on yourself.
 

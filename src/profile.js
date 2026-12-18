@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
+import { DIM, ORANGE, key as face, text as svgText } from "./render.js";
 
 /** The profile's name in the Stream Deck app. */
 export const PROFILE_NAME = "Claude Deck";
@@ -29,15 +30,23 @@ const BACK = "0,0";
 
 /** One of this plugin's keys, with its settings. `id` is the action's own part of its UUID, such as "pending". */
 const deck = (id, name, settings = {}) => ({ kind: "deck", id, action: `${PLUGIN_UUID}.${id}`, name, settings });
+/**
+ * A key the app draws from an image: `label` (orange, on top) says what kind
+ * of key it is, `title` is its name, `detail` (grey) what it does, as on the
+ * plugin's own keys.
+ */
+const look = (label, title, detail) => ({ label, title, detail });
 /** Stream Deck's Text key: types `text`, then Enter when `enter`. */
-const text = (title, text, { enter = false } = {}) => ({ kind: "text", title, text, enter });
+const text = (icon, text, { enter = false } = {}) => ({ kind: "text", ...icon, text, enter });
 /** Stream Deck's Hotkey key: `vk` is the Windows virtual-key code, `win` holds the Windows key. */
-const hotkey = (title, vk, { win = false } = {}) => ({ kind: "hotkey", title, vk, win });
+const hotkey = (icon, vk, { win = false } = {}) => ({ kind: "hotkey", ...icon, vk, win });
 /** A folder key that opens the folder of that name. */
-const folder = (title) => ({ kind: "folder", title });
+const folder = (title) => ({ kind: "folder", ...look("FOLDER", title, "open") });
 
 /** A skill key types the command and a space and stops, so you can add what it's for. */
-const skill = (title, name) => text(title, `/mattpocock-skills:${name} `);
+const skill = (name) => text(look("SKILL", name, "+ your input"), `/mattpocock-skills:${name} `);
+/** A built-in command key types the command and presses Enter. */
+const command = (name) => text(look("COMMAND", name, "runs now"), name, { enter: true });
 
 /** Virtual-key codes used below. */
 const VK = { escape: 27, h: 72 };
@@ -47,13 +56,13 @@ export const MAIN = [
 	[1, 2, 3, 4, 5].map((slot) => deck("session-status", "Session Status", { slot })),
 	[
 		deck("attention", "Attention"),
-		skill("ask\nmatt", "ask-matt"),
-		skill("implement", "implement"),
-		skill("wayfinder", "wayfinder"),
+		skill("ask-matt"),
+		skill("implement"),
+		skill("wayfinder"),
 		deck("pending", "Pending"),
 	],
 	[
-		text("/clear", "/clear", { enter: true }),
+		command("/clear"),
 		folder("Gauges"),
 		folder("Skills"),
 		deck("deny", "Deny"),
@@ -72,19 +81,49 @@ export const FOLDERS = {
 		deck("service-health", "Service Health"),
 	],
 	Skills: [
-		skill("retro", "retro"),
-		skill("grill\nw/ docs", "grill-with-docs"),
-		skill("to\nspec", "to-spec"),
-		skill("to\ntickets", "to-tickets"),
-		skill("implement\nspec", "implement-spec"),
-		skill("research", "research"),
-		skill("triage", "triage"),
-		skill("handoff", "handoff"),
-		text("/compact", "/compact", { enter: true }),
-		hotkey("Esc", VK.escape),
-		hotkey("dictate", VK.h, { win: true }),
+		skill("retro"),
+		skill("grill-with-docs"),
+		skill("to-spec"),
+		skill("to-tickets"),
+		skill("implement-spec"),
+		skill("research"),
+		skill("triage"),
+		skill("handoff"),
+		command("/compact"),
+		hotkey(look("KEY", "Esc", "interrupt"), VK.escape),
+		hotkey(look("KEY", "dictate", "Win+H"), VK.h, { win: true }),
 	],
 };
+
+/** The widest a key's title may draw, in pixels, and the most and least text size for it. */
+const ICON_TEXT_WIDTH = 132;
+const ICON_TEXT_MAX_PX = 40;
+const ICON_TEXT_MIN_PX = 15;
+/** Below this text size a hyphenated title breaks onto two lines instead. */
+const ICON_TWO_LINE_PX = 18;
+/** About how wide a bold character is, as a share of its text size. */
+const BOLD_CHAR_WIDTH = 0.6;
+
+/** The text size at which `s` fills the key's width, within the limits above. */
+const fitPx = (s) => Math.max(ICON_TEXT_MIN_PX, Math.min(ICON_TEXT_MAX_PX, Math.floor(ICON_TEXT_WIDTH / (s.length * BOLD_CHAR_WIDTH))));
+
+/**
+ * A Text, Hotkey or folder key's image, as an SVG data URL: its kind on top,
+ * its title as large as fits, and what it does below, like the plugin's keys.
+ * A long hyphenated title (grill-with-docs) breaks after a hyphen near its middle.
+ */
+export function iconFace({ label, title, detail }) {
+	let lines = [title];
+	if (fitPx(title) < ICON_TWO_LINE_PX && title.includes("-")) {
+		const hyphens = [...title.matchAll(/-/g)].map((m) => m.index);
+		const at = hyphens.reduce((best, i) => (Math.abs(i - title.length / 2) < Math.abs(best - title.length / 2) ? i : best));
+		lines = [title.slice(0, at + 1), title.slice(at + 1)];
+	}
+	const size = Math.min(...lines.map(fitPx));
+	const top = 82 - ((lines.length - 1) * size) / 2;
+	const body = lines.map((line, i) => svgText(72, top + i * size, size, "#FFFFFF", line, 700)).join("");
+	return face(svgText(72, 30, 17, ORANGE, label, 700) + body + svgText(72, 122, 16, DIM, detail));
+}
 
 /** A name-based UUID (version 5 layout) that stays the same for the same name. */
 function stableId(name) {
@@ -116,6 +155,12 @@ const WIN_MODIFIER = 8;
 /** The Qt key code for Esc; letters and digits use their own character code. */
 const QT_ESCAPE = 0x01000000;
 
+/** The image file name for the key at `position` on page `page`, inside the page's Images folder. */
+const imageName = (page, position) => `${stableId(`image/${page}/${position}`).replace(/-/g, "").toUpperCase()}.svg`;
+
+/** The state of a key the app draws from its image; its title stays, hidden, for the app's own lists. */
+const iconState = (key, page, position) => ({ ...state(key.title, false), Image: `Images/${imageName(page, position)}` });
+
 /** A key as the app stores it in a page, at `position` on page `page`. */
 function action(key, page, position) {
 	const ActionID = stableId(`${page}/${position}`);
@@ -141,7 +186,7 @@ function action(key, page, position) {
 				isTypingMode: false,
 				pastedText: key.text,
 			},
-			States: [state(key.title, true)],
+			States: [iconState(key, page, position)],
 			UUID: "com.elgato.streamdeck.system.text",
 		};
 	}
@@ -161,7 +206,7 @@ function action(key, page, position) {
 			Name: "Hotkey",
 			Plugin: { Name: "Activate a Key Command", UUID: "com.elgato.streamdeck.system.hotkey", Version: "1.0" },
 			Settings: { Coalesce: true, Hotkeys: [pressed, NO_KEY, NO_KEY, NO_KEY] },
-			States: [state(key.title, true)],
+			States: [iconState(key, page, position)],
 			UUID: "com.elgato.streamdeck.system.hotkey",
 		};
 	}
@@ -170,7 +215,7 @@ function action(key, page, position) {
 		Name: "Create Folder",
 		Plugin: { Name: "Create Folder", UUID: "com.elgato.streamdeck.profile.openchild", Version: "1.0" },
 		Settings: { ProfileUUID: stableId(`folder/${key.title}`) },
-		States: [state(key.title, true)],
+		States: [iconState(key, page, position)],
 		UUID: "com.elgato.streamdeck.profile.openchild",
 	};
 }
@@ -236,10 +281,15 @@ export function profileFiles() {
 					: action(key, name, position);
 		}
 		files[`${root}/Profiles/${id.toUpperCase()}/manifest.json`] = page(keys);
+		for (const [position, key] of Object.entries(positions)) {
+			if (key.kind === "back" || key.kind === "deck") continue;
+			const url = iconFace(key);
+			files[`${root}/Profiles/${id.toUpperCase()}/Images/${imageName(name, position)}`] = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+		}
 	};
 	pageFile(mainId, mainPositions(), "main");
 	for (const name of Object.keys(FOLDERS)) pageFile(stableId(`folder/${name}`), folderPositions(name), `folder/${name}`);
-	return Object.fromEntries(Object.entries(files).map(([path, json]) => [path, JSON.stringify(json)]));
+	return Object.fromEntries(Object.entries(files).map(([path, data]) => [path, typeof data === "string" ? data : JSON.stringify(data)]));
 }
 
 /** A fixed modification time for every entry (2026-01-01 00:00), so the bytes never change. */
