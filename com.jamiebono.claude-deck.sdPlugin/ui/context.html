@@ -45,6 +45,24 @@
 	</div>
 	<p>Claude Code rarely records a session's context window, so pick yours. Auto guesses 200k unless the model ID says 1M. Past 200k it's always 1M.</p>
 
+	<div class="row">
+		<label for="titleSize">Title size</label>
+		<select id="titleSize">
+			<option value="small">Small</option>
+			<option value="medium">Medium</option>
+			<option value="large">Large</option>
+		</select>
+	</div>
+
+	<div class="row">
+		<label for="titleLines">Title lines</label>
+		<select id="titleLines">
+			<option value="2">Two lines</option>
+			<option value="1">One line</option>
+		</select>
+	</div>
+	<p>The session's title at the top of the key. Larger text fits fewer characters, and a title too long for its lines ends with …</p>
+
 	<script>
 		// Stream Deck calls this when it opens the Property Inspector. This page only
 		// talks to Stream Deck on localhost.
@@ -55,10 +73,14 @@
 			view.value = settings.view === "contextWindow" ? "contextWindow" : "smartZone";
 			const contextWindow = document.getElementById("contextWindow");
 			contextWindow.value = ["200k", "auto"].includes(settings.contextWindow) ? settings.contextWindow : "1m";
+			const titleSize = document.getElementById("titleSize");
+			titleSize.value = ["small", "large"].includes(settings.titleSize) ? settings.titleSize : "medium";
+			const titleLines = document.getElementById("titleLines");
+			titleLines.value = settings.titleLines === "1" ? "1" : "2";
 
 			const socket = new WebSocket(`ws://127.0.0.1:${port}`);
 			socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
-			for (const select of [view, contextWindow]) {
+			for (const select of [view, contextWindow, titleSize, titleLines]) {
 				select.addEventListener("change", () => {
 					settings[select.id] = select.value;
 					socket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: settings }));

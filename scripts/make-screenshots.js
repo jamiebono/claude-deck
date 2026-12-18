@@ -19,9 +19,9 @@ const GAP = 16;
 const RADIUS = 18;
 const KEY = 144;
 
-const contextFace = (used, settings) => {
+const contextFace = (used, settings, title = "Approvals from the deck keys") => {
 	const key = new ContextKey();
-	key.update({ context: { used, project: "claude-deck", model: "claude-opus-5-5", sessionId: "s", idleMs: 0 } });
+	key.update({ context: { used, project: "claude-deck", title, model: "claude-opus-5-5", sessionId: "s", idleMs: 0 } });
 	return key.face(settings);
 };
 
@@ -67,7 +67,9 @@ const strips = {
 		contextFace(112_000),
 		contextFace(131_000),
 		contextFace(172_000),
-		contextFace(131_000, { view: "contextWindow" }),
+		contextFace(131_000, { view: "contextWindow" }, "Refactor the usage reader"),
+		contextFace(64_000, { titleSize: "large", titleLines: "1" }, "Fix the flaky test"),
+		contextFace(64_000, {}, ""),
 	],
 	"usage-left": [usageFace("fiveHour"), usageFace("weekly"), usageFace("fable")],
 	"session-status": [
