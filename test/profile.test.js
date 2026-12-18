@@ -15,7 +15,7 @@ test("the main page: sessions on top, Attention and your top skills, then the pr
 	const rows = Array.from({ length: ROWS }, (_, y) => across.map((x) => label(keys[`${x},${y}`])));
 	assert.deepEqual(rows, [
 		["session-status", "session-status", "session-status", "session-status", "session-status"],
-		["attention", "ask\nmatt", "implement", "wayfinder", "pending"],
+		["attention", "ask-matt", "implement", "wayfinder", "pending"],
 		["/clear", "Gauges", "Skills", "deny", "approve"],
 	]);
 	assert.deepEqual([0, 1, 2, 3, 4].map((x) => keys[`${x},0`].settings.slot), [1, 2, 3, 4, 5]);
@@ -78,4 +78,23 @@ test("the manifest offers the profile for the 15-key Stream Deck, without switch
 test("the committed profile file matches the layout (npm run profile rebuilds it)", () => {
 	const committed = readFileSync(new URL(`../${plugin}/profiles/claude-deck.streamDeckProfile`, import.meta.url));
 	assert.ok(committed.equals(profileZip()));
+});
+
+test("every Text, Hotkey and folder key shows its own icon, not the app's title", () => {
+	const files = profileFiles();
+	const pages = Object.keys(files).filter((p) => /\/Profiles\/[^/]+\/manifest\.json$/.test(p));
+	const drawn = ["com.elgato.streamdeck.system.text", "com.elgato.streamdeck.system.hotkey", "com.elgato.streamdeck.profile.openchild"];
+	let count = 0;
+	for (const path of pages) {
+		for (const key of Object.values(JSON.parse(files[path]).Controllers[0].Actions ?? {})) {
+			if (!drawn.includes(key.UUID)) continue;
+			count++;
+			const [{ Image, ShowTitle }] = key.States;
+			assert.equal(ShowTitle, false);
+			const image = path.replace("manifest.json", Image);
+			assert.ok(files[image]?.startsWith("<svg"), `no icon for ${key.States[0].Title}`);
+		}
+	}
+	// 4 Text and 2 folder keys on the main page, 9 Text and 2 Hotkey keys in Skills.
+	assert.equal(count, 17);
 });

@@ -9,7 +9,7 @@ import { sessionHoldFace, sessionStatusFace } from "../src/session-status-key.js
 import { HealthKey } from "../src/health-key.js";
 import { approveFace, denyFace, pendingFace } from "../src/approval-keys.js";
 import { AttentionKey } from "../src/attention-key.js";
-import { COLUMNS, ROWS, mainPositions } from "../src/profile.js";
+import { COLUMNS, ROWS, iconFace, mainPositions } from "../src/profile.js";
 
 // A Monday morning, local time, so the weekly reset reads as a weekday.
 const now = new Date(2026, 11, 7, 10, 16, 0).getTime();
@@ -138,20 +138,6 @@ const strips = {
 	],
 };
 
-/**
- * A key the Stream Deck app draws itself (Text, Hotkey, folder): its title on
- * a plain key, as an SVG data URL like the plugin's faces.
- */
-const titleFace = (title, { folder = false } = {}) => {
-	const lines = title.split("\n");
-	const top = 72 - (lines.length - 1) * 11;
-	const text = lines
-		.map((line, i) => `<text x="72" y="${top + i * 22}" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">${line}</text>`)
-		.join("");
-	const mark = folder ? `<path d="M48 98h18l6 6h24v16H48z" fill="#4A4A48"/>` : "";
-	return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="#2A2A28"/>${mark}${text}</svg>`)}`;
-};
-
 /** The default profile's main page (src/profile.js), drawn with sample figures. */
 function profileRows() {
 	const sample = {
@@ -173,7 +159,7 @@ function profileRows() {
 	return Array.from({ length: ROWS }, (_, y) =>
 		Array.from({ length: COLUMNS }, (_, x) => {
 			const key = keys[`${x},${y}`];
-			if (key.kind !== "deck") return titleFace(key.title, { folder: key.kind === "folder" });
+			if (key.kind !== "deck") return iconFace(key);
 			return key.id === "session-status" ? sample[key.id][key.settings.slot - 1] : faces[key.id];
 		}),
 	);
