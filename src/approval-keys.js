@@ -3,7 +3,7 @@
 // Session Status slots and the hook's status go in; SVG key faces come out.
 import { AMBER, DIM, GREEN, ORANGE, RED, card, clip, key, text } from "./render.js";
 import { APPROVAL_PORT } from "./hook-settings.js";
-import { HOLD_TO_APPROVE_MS } from "./approve-hold.js";
+import { HOLD_MS, formatCountdown } from "./key-hold.js";
 
 /** The most characters of the tool name that fit as the Pending headline. */
 const TOOL_CHARS = 9;
@@ -48,8 +48,8 @@ export function approveFace({ pending, status, remaining }) {
 	if (!status.installed) return card("APPROVE", "no hook", "see settings", AMBER);
 	if (status.portFailure) return card("APPROVE", "port?", `${APPROVAL_PORT} taken`, AMBER);
 	if (!pending) return card("APPROVE", "approve", "nothing waiting", DIM);
-	if (remaining !== null) return card("APPROVE", (Math.ceil(remaining / 100) / 10).toFixed(1), "keep holding", GREEN);
-	return card("APPROVE", "approve", `hold ${HOLD_TO_APPROVE_MS / 1000} second`, GREEN);
+	if (remaining !== null) return card("APPROVE", formatCountdown(remaining), "keep holding", GREEN);
+	return card("APPROVE", "approve", `hold ${HOLD_MS / 1000} second`, GREEN);
 }
 
 /** The Deny key: lit while a permission prompt is pending. */

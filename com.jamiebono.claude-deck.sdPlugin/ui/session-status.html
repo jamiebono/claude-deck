@@ -48,6 +48,19 @@
 	</div>
 	<p>Each live session takes the lowest free slot and keeps it until it ends. Give each key its own slot.</p>
 
+	<div class="row">
+		<label for="hideIdleAfter">Hide idle sessions</label>
+		<select id="hideIdleAfter">
+			<option value="never">Never</option>
+			<option value="15">After 15 minutes</option>
+			<option value="30">After 30 minutes</option>
+			<option value="60">After 1 hour</option>
+			<option value="120">After 2 hours</option>
+		</select>
+	</div>
+	<p>A done session waiting longer than this gives up its slot. It comes back when it starts working or needs you. Shared by every Session Status key.</p>
+	<p>Hold a key for a second to hide its session now. Hold an empty key for a second to bring back the last session hidden.</p>
+
 	<script>
 		// Stream Deck calls this when it opens the Property Inspector. This page only
 		// talks to Stream Deck on localhost.
@@ -61,6 +74,22 @@
 			slot.addEventListener("change", () => {
 				settings.slot = Number(slot.value);
 				socket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: settings }));
+			});
+
+			// Hide idle sessions is one setting for the whole plugin, so it lives in the global settings.
+			let globals = {};
+			const hideIdleAfter = document.getElementById("hideIdleAfter");
+			socket.addEventListener("open", () => socket.send(JSON.stringify({ event: "getGlobalSettings", context: uuid })));
+			socket.addEventListener("message", (message) => {
+				const { event, payload } = JSON.parse(message.data);
+				if (event !== "didReceiveGlobalSettings") return;
+				globals = payload?.settings ?? {};
+				const choices = [...hideIdleAfter.options].map((o) => o.value);
+				hideIdleAfter.value = choices.includes(String(globals.hideIdleAfter)) ? String(globals.hideIdleAfter) : "never";
+			});
+			hideIdleAfter.addEventListener("change", () => {
+				globals.hideIdleAfter = hideIdleAfter.value;
+				socket.send(JSON.stringify({ event: "setGlobalSettings", context: uuid, payload: globals }));
 			});
 		}
 	</script>

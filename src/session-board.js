@@ -37,9 +37,18 @@ const ALERTING = new Set(["needs-you", "done"]);
 const folderName = (path) => path.split(/[\\/]/).filter(Boolean).pop() ?? "";
 
 export class SessionBoard {
-	/** Live sessions by session ID, oldest first. A session with `slot: null` is waiting for one. */
+	/**
+	 * Live sessions by session ID, oldest first. A session with `slot: null`
+	 * is waiting for one, unless it's a hidden session (GLOSSARY.md): off the
+	 * deck, by a long press or the Hide idle sessions setting, until its
+	 * status changes or it's brought back.
+	 */
 	#sessions = new Map();
 	#slotCount;
+	/** How long a Done session may wait before it gives up its slot, in ms; null for never. */
+	#idleLimit = null;
+	/** Counts hidings, so undo brings back the most recently hidden session first. */
+	#hidings = 0;
 	/** Session IDs that moved to an alerting status since the last snapshot. */
 	#alerting = new Set();
 
@@ -65,12 +74,57 @@ export class SessionBoard {
 				s.status = status;
 				s.since = now;
 				s.seen = false;
+				s.broughtBack = false;
+				// A hidden session that does something comes back, like a new one.
+				if (s.hidden) {
+					s.hidden = false;
+					s.slot = this.#freeSlot();
+				}
 				if (ALERTING.has(status)) this.#alerting.add(s.sessionId);
 			}
 			// The kind can change while the session stays Needs you: that only
 			// redraws the key, it isn't a new status.
 			s.need = s.status === "needs-you" ? (NEED_OF[a.waitingFor] ?? null) : null;
 		}
+		if (this.#idleLimit === null) return;
+		for (const s of [...this.#sessions.values()]) {
+			if (s.status === "done" && !s.hidden && !s.broughtBack && now - s.since > this.#idleLimit) this.#hide(s);
+		}
+	}
+
+	/**
+	 * Sets how long a Done session may wait before it gives up its slot, in
+	 * ms, or null to keep it however long it waits. Applies from the next track().
+	 */
+	setIdleLimit(ms) {
+		this.#idleLimit = ms;
+	}
+
+	/** Hides a session at once: its key was long-pressed. False when there's no such session on the deck. */
+	hide(sessionId) {
+		const s = this.#sessions.get(sessionId);
+		if (!s || s.hidden) return false;
+		this.#hide(s);
+		return true;
+	}
+
+	/** Whether undo has a hidden session to bring back. */
+	canRestore() {
+		return [...this.#sessions.values()].some((s) => s.hidden);
+	}
+
+	/**
+	 * Undo: brings back the most recently hidden session that is still live,
+	 * into the lowest free slot. The idle limit leaves it be until its status
+	 * next changes. False when nothing is hidden.
+	 */
+	restore() {
+		const latest = [...this.#sessions.values()].filter((s) => s.hidden).sort((a, b) => b.hiddenAt - a.hiddenAt)[0];
+		if (!latest) return false;
+		latest.hidden = false;
+		latest.broughtBack = true;
+		latest.slot = this.#freeSlot();
+		return true;
 	}
 
 	/**
@@ -117,7 +171,19 @@ export class SessionBoard {
 
 	/** A new live session, in the lowest free slot or waiting for one. */
 	#add(id, project, status, now) {
-		const s = { sessionId: id, project, status, need: null, since: now, seen: false, context: null, slot: this.#freeSlot() };
+		const s = {
+			sessionId: id,
+			project,
+			status,
+			need: null,
+			since: now,
+			seen: false,
+			context: null,
+			slot: this.#freeSlot(),
+			hidden: false,
+			hiddenAt: 0,
+			broughtBack: false,
+		};
 		this.#sessions.set(id, s);
 		return s;
 	}
@@ -128,9 +194,24 @@ export class SessionBoard {
 		if (!s) return;
 		this.#sessions.delete(id);
 		this.#alerting.delete(id);
-		if (s.slot === null) return;
-		const waiting = [...this.#sessions.values()].find((w) => w.slot === null);
-		if (waiting) waiting.slot = s.slot;
+		this.#free(s.slot);
+	}
+
+	/** Takes a session off the deck, freeing its slot, until its status changes or it's brought back. */
+	#hide(s) {
+		const slot = s.slot;
+		s.slot = null;
+		s.hidden = true;
+		s.hiddenAt = ++this.#hidings;
+		this.#alerting.delete(s.sessionId);
+		this.#free(slot);
+	}
+
+	/** A slot came free: the oldest session waiting for one (not a hidden one) takes it. */
+	#free(slot) {
+		if (slot === null) return;
+		const waiting = [...this.#sessions.values()].find((w) => w.slot === null && !w.hidden);
+		if (waiting) waiting.slot = slot;
 	}
 
 	/** The lowest slot no live session holds, or null when all are taken. */

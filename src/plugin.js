@@ -6,12 +6,12 @@ import { UsageKey, shownLimit } from "./usage-key.js";
 import { UsageReader } from "./usage-reader.js";
 import { launchClaude, listAgents } from "./claude.js";
 import { MAX_SLOTS, SessionBoard } from "./session-board.js";
-import { sessionStatusFace } from "./session-status-key.js";
+import { sessionHoldFace, sessionStatusFace } from "./session-status-key.js";
 import { parseAgents } from "./agents.js";
 import { ApprovalQueue } from "./approval-queue.js";
 import { ApprovalListener } from "./approval-listener.js";
 import { APPROVAL_PORT, HookSettings } from "./hook-settings.js";
-import { ApproveHold } from "./approve-hold.js";
+import { HOLD_MS, KeyHold } from "./key-hold.js";
 import { approveFace, denyFace, pendingFace } from "./approval-keys.js";
 import { HealthKey } from "./health-key.js";
 import { HealthReader } from "./health-reader.js";
@@ -234,24 +234,117 @@ class SessionStatusAction extends StatKey {
 			await ev.action.setSettings(ev.payload.settings);
 		}
 		await super.onWillAppear(ev);
+		await loadSessionSettings();
 		startAgentsPolling();
 	}
 
 	onWillDisappear(ev) {
+		// A key that leaves the deck mid-hold may never get its key-up.
+		this.#endHold(ev.action.id);
 		super.onWillDisappear(ev);
 		// The disappearing action is still counted here, so check on the next tick.
 		setTimeout(stopAgentsPollingIfHidden, 0);
 	}
 
-	/** A press marks a Done or Needs you session in that slot as seen, then refreshes. */
-	async onKeyDown(ev) {
+	/** Each held key's long press, by action ID: `{ hold, slot, undoing, ticker, acted }`. */
+	#holds = new Map();
+
+	/** A held key shows its countdown; otherwise its slot. */
+	image(action) {
+		const held = this.#holds.get(action.id);
+		const remaining = held?.hold.remaining(Date.now()) ?? null;
+		// A quick tap shouldn't flash a countdown, so it shows only once the hold is clearly on.
+		if (held && remaining !== null && HOLD_MS - remaining >= COUNTDOWN_AFTER_MS) {
+			return sessionHoldFace(held.slot, remaining, { undoing: held.undoing });
+		}
+		return super.image(action);
+	}
+
+	/**
+	 * A press starts a long press: on a session, it hides that session (the
+	 * one in the slot now, even if it moves); on an empty slot, it brings back
+	 * the most recently hidden one. Letting go sooner is a short press.
+	 */
+	onKeyDown(ev) {
+		const slot = slotOf(ev.payload.settings);
+		this.#endHold(ev.action.id);
+		const sessionId = sessions.slots.find((v) => v.slot === slot)?.sessionId ?? null;
+		const undoing = sessionId === null;
+		const hold = new KeyHold({
+			isValid: (target) => target === RESTORE || sessions.slots.some((v) => v.sessionId === target),
+			act: (target) => (target === RESTORE ? board.restore() : board.hide(target)),
+		});
+		// An empty key with nothing to bring back has no long press, only the usual press.
+		hold.press(undoing ? (board.canRestore() ? RESTORE : null) : sessionId, Date.now());
+		const holding = hold.remaining(Date.now()) !== null;
+		this.#holds.set(ev.action.id, { hold, slot, undoing, ticker: holding ? setInterval(() => this.#tick(ev.action), HOLD_TICK_MS) : null });
+	}
+
+	/** A short press marks a Done or Needs you session in that slot as seen, then refreshes. */
+	async onKeyUp(ev) {
+		const held = this.#holds.get(ev.action.id);
+		this.#endHold(ev.action.id);
+		// Once the long press has acted, letting go does nothing more. Anything
+		// else, including a press on an empty key with nothing hidden, is a short press.
+		if (held?.acted) return;
 		board.acknowledge(slotOf(ev.payload.settings));
 		await drawSessions();
+		// The usual press: refresh every key and show a check.
 		await super.onKeyDown(ev);
+	}
+
+	/** Moves a long press on: redraws its countdown, or, once it acts, the board. */
+	async #tick(action) {
+		const held = this.#holds.get(action.id);
+		if (!held) return;
+		const outcome = held.hold.tick(Date.now());
+		if (!outcome) {
+			await action.setImage(this.image(action)).catch(() => {});
+			return;
+		}
+		clearInterval(held.ticker);
+		held.acted = true;
+		await drawSessions();
+		await (outcome === "done" ? action.showOk() : action.showAlert()).catch(() => {});
+	}
+
+	#endHold(actionId) {
+		const held = this.#holds.get(actionId);
+		if (held) clearInterval(held.ticker);
+		this.#holds.delete(actionId);
 	}
 }
 
 const board = new SessionBoard();
+/** The long press target on an empty slot: bring back the most recently hidden session. */
+const RESTORE = Symbol("restore");
+const MINUTE_MS = 60_000;
+/** How far into a hold a Session Status key starts showing its countdown. */
+const COUNTDOWN_AFTER_MS = 200;
+
+/**
+ * Hide idle sessions, the one setting every Session Status key shares
+ * (Stream Deck global settings): minutes a Done session may wait before it
+ * gives up its slot, or none to keep it.
+ */
+function applySessionSettings(globals) {
+	const minutes = Number(globals?.hideIdleAfter);
+	board.setIdleLimit(minutes > 0 ? minutes * MINUTE_MS : null);
+}
+let sessionSettingsLoaded = false;
+
+/** Reads the shared setting once, when the first Session Status key appears. */
+async function loadSessionSettings() {
+	if (sessionSettingsLoaded) return;
+	try {
+		applySessionSettings(await streamDeck.settings.getGlobalSettings());
+		sessionSettingsLoaded = true;
+	} catch (err) {
+		streamDeck.logger.warn(`reading global settings failed: ${err?.message ?? err}`);
+	}
+}
+// A Session Status settings page changed it.
+streamDeck.settings.onDidReceiveGlobalSettings((ev) => applySessionSettings(ev.settings));
 /** The board's latest snapshot, which every Session Status key draws from. */
 let sessions = { slots: [], alerts: [] };
 /** How often a Needs you key switches between its lit and normal frame. */
@@ -428,7 +521,7 @@ class DenyAction extends ApprovalKey {
 	}
 }
 
-/** How often the Approve key redraws its countdown while it's held. */
+/** How often a held Approve or Session Status key redraws its countdown. */
 const HOLD_TICK_MS = 100;
 
 /**
@@ -437,9 +530,9 @@ const HOLD_TICK_MS = 100;
  * the hook.
  */
 class ApproveAction extends ApprovalKey {
-	#hold = new ApproveHold({
-		isHeld: (id) => heldPrompts.held().some((p) => p.id === id),
-		allow: (id) => {
+	#hold = new KeyHold({
+		isValid: (id) => heldPrompts.held().some((p) => p.id === id),
+		act: (id) => {
 			const tool = heldPrompts.held().find((p) => p.id === id)?.tool;
 			const done = heldPrompts.allow(id);
 			if (done) streamDeck.logger.info(`approved ${tool} from the deck`);
@@ -471,7 +564,7 @@ class ApproveAction extends ApprovalKey {
 		if (this.#hold.remaining(Date.now()) === null) this.#stopTicking();
 		await this.draw().catch(() => {});
 		// A check for an approval, a warning for a hold whose prompt went away.
-		if (outcome) for (const action of this.actions) if (action.isKey()) await (outcome === "approved" ? action.showOk() : action.showAlert());
+		if (outcome) for (const action of this.actions) if (action.isKey()) await (outcome === "done" ? action.showOk() : action.showAlert());
 	}
 
 	/** A key that leaves the deck mid-hold may never get its key-up, so the hold ends here. */

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApprovalQueue } from "../src/approval-queue.js";
-import { ApproveHold } from "../src/approve-hold.js";
+import { KeyHold, formatCountdown } from "../src/key-hold.js";
 
 const T0 = 1_000_000;
 
@@ -12,7 +12,7 @@ function setup() {
 	const replies = [];
 	const id = queue.receive({ session_id: "s1", tool_name: "Bash", tool_input: { command: "mkdir x" } }, (r) => replies.push(r), T0);
 	const isHeld = (target) => queue.held().some((p) => p.id === target);
-	const hold = new ApproveHold({ allow: (target) => queue.allow(target), isHeld });
+	const hold = new KeyHold({ act: (target) => queue.allow(target), isValid: isHeld });
 	return { queue, replies, id, hold };
 }
 
@@ -84,9 +84,26 @@ test("a hold whose prompt goes away stops counting at once, and says it missed",
 	assert.equal(hold.remaining(T0 + 200), null);
 });
 
-test("a completed hold says it approved", () => {
+test("a completed hold says it's done", () => {
 	const { id, hold } = setup();
 	hold.press(id, T0);
 	assert.equal(hold.tick(T0 + 500), null);
-	assert.equal(hold.tick(T0 + 1_000), "approved");
+	assert.equal(hold.tick(T0 + 1_000), "done");
+});
+
+test("letting go before one second is a short press; letting go after the hold acted isn't", () => {
+	const { id, hold } = setup();
+	hold.press(id, T0);
+	assert.equal(hold.release(), true);
+	hold.press(id, T0 + 2_000);
+	hold.tick(T0 + 3_000);
+	assert.equal(hold.release(), false);
+	assert.equal(hold.release(), false);
+});
+
+test("a countdown reads in tenths of a second, rounded up", () => {
+	assert.equal(formatCountdown(1000), "1.0");
+	assert.equal(formatCountdown(650), "0.7");
+	assert.equal(formatCountdown(1), "0.1");
+	assert.equal(formatCountdown(0), "0.0");
 });

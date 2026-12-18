@@ -1,6 +1,7 @@
 // The Session Status key: draws one slot of the SessionBoard snapshot.
 import { AMBER, DIM, GREEN, RED, card, clip, formatDuration, formatTokens, gauge } from "./render.js";
 import { SMART_ZONE, SMART_ZONE_WARNING } from "./context-key.js";
+import { formatCountdown } from "./key-hold.js";
 
 const BLUE = "#539BF5";
 
@@ -42,4 +43,13 @@ export function sessionStatusFace(view, slot, now, { blink = false } = {}) {
 		barColor,
 		detail: [used === null ? null : formatTokens(used), extra].filter(Boolean).join(" · "),
 	});
+}
+
+/**
+ * A Session Status key being held: counting down `remaining` ms until it
+ * hides its session, or, on an empty slot (`undoing`), brings the most
+ * recently hidden one back.
+ */
+export function sessionHoldFace(slot, remaining, { undoing }) {
+	return card(`SLOT ${slot}`, formatCountdown(remaining), undoing ? "hold to undo" : "hold to hide", AMBER);
 }
