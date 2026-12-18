@@ -41,9 +41,9 @@ To update, install the newer release's file the same way; your keys and their se
 
 ## Session Context
 
-![Session Context with 38k left (green), 19k left (amber), 22k past the smart zone (red), and the Context window view at 13%, each with its session title on top, and one session with no title showing its project](docs/images/session-context.png)
+![Session Context with 38k left (green), 19k left (amber), 22k past the smart zone (red), and the Context window view at 13%, each with its session title on top, one with a large one-line title, and one session with no title showing its project](docs/images/session-context.png)
 
-The key follows the session that most recently got a reply from Claude, in any project. Its top lines show that session's **session title**, so you can tell which session it is: the name you gave it with `/rename`, or else the one Claude Code generated. A name from `/rename` always wins over a generated one, and if there are several of a kind, the last in the transcript wins (in the newest transcript file, if a session has more than one). The title takes up to two small lines and ends with `…` when it's longer than that. Two sessions with the same title look the same. A session with no title shows its project folder instead, as before.
+The key follows the session that most recently got a reply from Claude, in any project. Its top lines show that session's **session title**, so you can tell which session it is: the name you gave it with `/rename`, or else the one Claude Code generated. A name from `/rename` always wins over a generated one, and if there are several of a kind, the last in the transcript wins (in the newest transcript file, if a session has more than one). The title takes up to two lines and ends with `…` when it's longer than that. Two sessions with the same title look the same. A session with no title shows its project folder instead, as before.
 
 The **smart zone** is the first 150k tokens of a session's context, where the model still reasons well ([ADR 0001](docs/adr/0001-smart-zone-drives-context-warning.md)). The Session Context bar fills up to 150k and is green below 120k, amber from 120k, and red from 150k, whatever the context window's size. Past 150k the bar stays full and red. When the session crosses 150k, every Session Context key flashes the Stream Deck alert once. It flashes again only if the same session drops back under 150k (e.g. after `/compact`) and crosses again; starting the plugin, or switching to a session that's already past 150k, doesn't alert.
 
@@ -60,7 +60,12 @@ Each Session Context key also has a **Context window** setting, because Claude C
 - **200k**: the session is measured against 200k tokens.
 - **Auto**: 200k, unless the model ID contains `[1m]`.
 
-Whatever the setting, a session past 200k is measured against 1M. The setting changes only the percent and the `used/context window` line. The smart zone colors and alert don't depend on it.
+Two more settings shape the title. Larger text fits fewer characters, so it cuts long titles sooner:
+
+- **Title size**: **Small** (about 17 characters a line), **Medium** (default, about 16) or **Large** (about 14).
+- **Title lines**: **Two lines** (default) or **One line**.
+
+Whatever the Context window setting, a session past 200k is measured against 1M. The setting changes only the percent and the `used/context window` line. The smart zone colors and alert don't depend on it.
 
 ## 5-Hour Window
 

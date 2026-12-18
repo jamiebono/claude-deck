@@ -68,6 +68,7 @@ const strips = {
 		contextFace(131_000),
 		contextFace(172_000),
 		contextFace(131_000, { view: "contextWindow" }, "Refactor the usage reader"),
+		contextFace(64_000, { titleSize: "large", titleLines: "1" }, "Fix the flaky test"),
 		contextFace(64_000, {}, ""),
 	],
 	"usage-left": [usageFace("fiveHour"), usageFace("weekly"), usageFace("fable")],

@@ -5,8 +5,15 @@ import { AMBER, DIM, GREEN, RED, card, clip, formatTokens, gauge, MAX_LABEL_LINE
 export const SMART_ZONE = 150_000;
 /** Where the key turns amber, to warn before the edge of the smart zone. */
 export const SMART_ZONE_WARNING = 120_000;
-/** Characters of a session title that fit on one of the key's two small top lines. */
-const TITLE_LINE_CHARS = 16;
+/**
+ * The Title size setting: the title's text size in pixels, and how many
+ * characters of it fit on one line at that size. Medium is the default.
+ */
+const TITLE_SIZES = {
+	small: { px: 12, chars: 17 },
+	medium: { px: 14, chars: 16 },
+	large: { px: 16, chars: 14 },
+};
 /** Characters of a project name that fit on the key's one normal-size top line. */
 const PROJECT_CHARS = 13;
 /** The two context windows a session can have. */
@@ -76,16 +83,18 @@ export class ContextKey {
 	 * key's settings. `view` is "contextWindow" or "smartZone" (the default);
 	 * either way the colors follow the smart zone (ADR 0001).
 	 */
-	face({ view, contextWindow } = {}) {
+	face({ view, contextWindow, titleSize, titleLines } = {}) {
 		const c = this.#context;
 		if (!c) return card("CONTEXT", "—", "no session", DIM);
 		const color = c.used >= SMART_ZONE ? RED : c.used >= SMART_ZONE_WARNING ? AMBER : GREEN;
 		const size = contextWindowSize(c, contextWindow);
 		const { headline, fill } = view === "contextWindow" ? contextWindowView(c, size) : smartZoneView(c);
 		const idle = c.idleMs > 10 * 60000 ? ` · idle` : "";
+		const title = TITLE_SIZES[titleSize] ?? TITLE_SIZES.medium;
 		return gauge({
 			// The session title, so you can tell which session this is; else its project, as before.
-			label: c.title ? wrapLines(c.title, TITLE_LINE_CHARS, MAX_LABEL_LINES) : clip(c.project || "CONTEXT", PROJECT_CHARS),
+			label: c.title ? wrapLines(c.title, title.chars, titleLines === "1" ? 1 : MAX_LABEL_LINES) : clip(c.project || "CONTEXT", PROJECT_CHARS),
+			labelSize: title.px,
 			headline,
 			fill,
 			barColor: color,

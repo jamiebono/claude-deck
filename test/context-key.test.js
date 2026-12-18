@@ -274,3 +274,39 @@ test("a session with no title still shows its project", () => {
 	assert.equal(face.title, "demo");
 	assert.deepEqual(face.labelLines, ["demo"]);
 });
+
+/** The face of a key with a 29-character title and these settings. */
+const titledFace = (settings) => {
+	const key = new ContextKey();
+	key.update(titled("Approvals from the deck keys!"));
+	return read(key.face(settings));
+};
+
+test("by default the title is medium: 14px on up to two lines of 16 characters", () => {
+	const face = titledFace({});
+	assert.equal(face.labelSize, 14);
+	assert.deepEqual(face.labelLines, ["Approvals from", "the deck keys!"]);
+});
+
+test("Title size picks the text size, and how many characters fit on a line", () => {
+	const small = titledFace({ titleSize: "small" });
+	assert.equal(small.labelSize, 12);
+	assert.deepEqual(small.labelLines, ["Approvals from", "the deck keys!"]);
+	const large = titledFace({ titleSize: "large" });
+	assert.equal(large.labelSize, 16);
+	assert.ok(large.labelLines.every((l) => l.length <= 14), large.labelLines.join("|"));
+	assert.equal(large.labelLines.length, 2);
+});
+
+test("Title lines set to one keeps the title on one line, cut with …", () => {
+	const face = titledFace({ titleLines: "1" });
+	assert.equal(face.labelLines.length, 1);
+	assert.equal(face.labelLines[0], "Approvals from…");
+	assert.equal(face.headline, "103k left");
+});
+
+test("unknown title settings fall back to medium on two lines", () => {
+	const face = titledFace({ titleSize: "huge", titleLines: "7" });
+	assert.equal(face.labelSize, 14);
+	assert.equal(face.labelLines.length, 2);
+});

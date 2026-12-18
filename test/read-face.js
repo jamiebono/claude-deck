@@ -22,6 +22,8 @@ export function read(face) {
 		background: rects[0]?.[2] ?? null,
 		title: labelLines ? labelLines.join(" ") : texts[0] && unescape(texts[0][2]),
 		labelLines,
+		// The label text's size in pixels.
+		labelSize: label ? Number(label[1].match(/font-size="(\d+)"/)?.[1]) : null,
 		headline: texts[labelOffset + 1] && unescape(texts[labelOffset + 1][2]),
 		headlineColor: texts[labelOffset + 1]?.[1],
 		detail: texts[labelOffset + 2] && unescape(texts[labelOffset + 2][2]),
