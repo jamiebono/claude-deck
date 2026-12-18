@@ -6,6 +6,7 @@ import { ContextKey } from "../src/context-key.js";
 import { renderToday, renderWindow } from "../src/render.js";
 import { UsageKey } from "../src/usage-key.js";
 import { sessionStatusFace } from "../src/session-status-key.js";
+import { HealthKey } from "../src/health-key.js";
 
 // A Monday morning, local time, so the weekly reset reads as a weekday.
 const now = new Date(2026, 11, 7, 10, 16, 0).getTime();
@@ -38,6 +39,13 @@ const usageFace = (limit) => {
 const sessionFace = (status, { used = 64_000, since = 3 * MINUTE, seen = false, project = "claude-deck", blink = false, need = null } = {}) =>
 	sessionStatusFace({ slot: 1, sessionId: "s", project, status, need, since: now - since, seen, context: { used, model: "m" } }, 1, now, { blink });
 
+/** A Service Health key after one read of the status page, or before any. */
+const healthFace = (indicator, description) => {
+	const key = new HealthKey();
+	if (indicator) key.update({ status: { indicator, description }, readAt: now });
+	return key.face(now);
+};
+
 const strips = {
 	keys: [
 		renderToday({ today: { tokens: 4_820_000, requests: 86, output: 41_300 } }),
@@ -59,6 +67,12 @@ const strips = {
 		sessionFace("needs-you", { project: "web-app", need: "question", used: 88_000, since: MINUTE }),
 		sessionFace("done", { project: "docs-site", used: 128_000, since: 6 * MINUTE }),
 		sessionStatusFace(undefined, 5, now),
+	],
+	"service-health": [
+		healthFace("none", "All Systems Operational"),
+		healthFace("minor", "Partially Degraded Service"),
+		healthFace("major", "Partial System Outage"),
+		healthFace(null),
 	],
 };
 
