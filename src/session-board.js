@@ -2,6 +2,7 @@
 // each one's session status. Pure: Claude Code's list of live sessions and
 // transcript context go in, a snapshot comes out (ADR 0006,
 // docs/design/session-status.md).
+import { folderName } from "./folder-name.js";
 
 /** Session Status keys can be set to slots 1 to 15, a full page of a standard deck. */
 export const MAX_SLOTS = 15;
@@ -32,9 +33,6 @@ export const waitsOnPermissionPrompt = (agent) =>
 
 /** The session statuses that flash the key when a session moves to them. */
 const ALERTING = new Set(["needs-you", "done"]);
-
-/** The last folder in a path, for either slash. */
-const folderName = (path) => path.split(/[\\/]/).filter(Boolean).pop() ?? "";
 
 export class SessionBoard {
 	/**
@@ -69,7 +67,7 @@ export class SessionBoard {
 			const status = STATUS_OF[a.status];
 			let s = this.#sessions.get(a.sessionId);
 			if (!s) {
-				s = this.#add(a.sessionId, folderName(a.cwd ?? ""), status ?? "working", now);
+				s = this.#add(a.sessionId, folderName(a.cwd), status ?? "working", now);
 			} else if (status && status !== s.status) {
 				s.status = status;
 				s.since = now;

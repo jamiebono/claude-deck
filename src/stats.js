@@ -3,7 +3,8 @@
 import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, basename } from "node:path";
+import { join } from "node:path";
+import { folderName } from "./folder-name.js";
 
 export const WINDOW_MS = 5 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -160,7 +161,7 @@ export function summarize(records, now = Date.now(), titles = new Map()) {
 		context = {
 			sessionId: latest.sessionId,
 			used: contextTokens(latest),
-			project: first.cwd ? basename(first.cwd) : "",
+			project: folderName(first.cwd),
 			title: titleOf(titles, latest.sessionId),
 			model: latest.model,
 			idleMs: now - latest.ts,
@@ -185,7 +186,7 @@ function sessionsOf(sorted, now, titles) {
 			s = { sessionId: r.sessionId, project: "", title: titleOf(titles, r.sessionId), startedAt: r.ts, lastWriteAt: r.ts, context: null };
 			byId.set(r.sessionId, s);
 		}
-		if (!s.project && r.cwd) s.project = basename(r.cwd);
+		if (!s.project && r.cwd) s.project = folderName(r.cwd);
 		s.lastWriteAt = r.ts;
 		if (!r.sidechain) s.context = { used: contextTokens(r), model: r.model, idleMs: now - r.ts };
 	}
