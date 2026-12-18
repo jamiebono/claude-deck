@@ -32,7 +32,7 @@ For anything bigger than a small fix, open an issue first so we can agree on the
 
 Maintainers only:
 
-1. Bump `version` in `package.json`.
+1. Bump `version` in `package.json`, then run `npm run profile`: the default profile records the plugin's version, and its test fails until it's rebuilt.
 2. Run `npm run pack`, which writes `dist/Claude-Deck-<version>.streamDeckPlugin` with that version in its manifest.
 3. Tag the commit `v<version>`, push the tag, and create a GitHub release with that file attached.
 

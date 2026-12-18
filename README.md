@@ -33,10 +33,30 @@ To install:
 
 1. Download `Claude-Deck-<version>.streamDeckPlugin` from the [latest release](https://github.com/jamiebono/claude-deck/releases/latest).
 2. Double-click the file. The Stream Deck app opens and asks to install Claude Deck.
-3. In the Stream Deck app, find the **Claude Deck** category in the list of actions on the right, and drag each key you want onto your deck.
-4. Click a Session Context or Usage Left key on the canvas to see its settings below it.
+3. On a 15-key Stream Deck, pick the **Claude Deck** profile from the profile list at the top of the Stream Deck app. See [The Claude Deck profile](#the-claude-deck-profile) below. Installing adds it beside your own profiles and doesn't switch to it or change them.
+4. Or build your own: find the **Claude Deck** category in the list of actions on the right, and drag each key you want onto your deck.
+5. Click a Claude Deck key on the canvas to see its settings below it.
 
 To update, install the newer release's file the same way; your keys and their settings stay. To uninstall, open the Stream Deck app's **Preferences**, go to **Plugins**, select Claude Deck and remove it.
+
+### The Claude Deck profile
+
+![The Claude Deck profile: Session Status slots 1 to 5 on top; Attention, ask-matt, implement, wayfinder and Pending in the middle; /clear, the Gauges and Skills folders, Deny and Approve on the bottom](docs/images/profile.png)
+
+The default profile is a layout for everyday use with Claude Code:
+
+| Row | Keys |
+| --- | --- |
+| Top | [Session Status](#session-status) slots 1–5 |
+| Middle | [Attention](#attention), `/ask-matt`, `/implement`, `/wayfinder`, [Pending](#approvals) |
+| Bottom | `/clear`, **Gauges** folder, **Skills** folder, Deny, Approve |
+
+- **Gauges:** Usage Left for the 5-hour, weekly and Fable limits, 5-Hour Window, Session Context and Service Health.
+- **Skills:** `/retro`, `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement-spec`, `/research`, `/triage`, `/handoff`, `/compact`, Esc and Win+H dictation.
+
+The slash-command keys are Stream Deck's own **Text** keys, and Esc and dictation its **Hotkey** keys, so you can change them in the app. A skill key types the command and a space and stops, so you can add the issue number or question; `/clear` and `/compact` press Enter too. They type into whichever window has focus, so click the Claude Code session first. Approve and Deny don't need that: they answer the oldest held permission prompt, whatever window is in front.
+
+The skill keys type `/mattpocock-skills:<name>`, from [Matt Pocock's skills](https://github.com/mattpocock/skills) plugin. Without it, change or remove them. The profile is for the 15-key Stream Deck; on other models, drag the keys on yourself.
 
 **If a key shows nothing yet:** Today's Tokens (`no data`) and Session Context (`no session`) wait for Claude Code to write a transcript, so use Claude Code once; 5-Hour Window shows `idle` until a window starts. If Usage Left shows `no data`, click the key on the canvas: its settings say why the latest read failed.
 
@@ -241,6 +261,7 @@ npm run validate   # checks the manifest
 npm run icons      # re-renders the PNG plugin icon from icon.svg
 npm run pack       # checks, then writes dist/Claude-Deck-<version>.streamDeckPlugin to share
 npm run screenshots # re-renders the README's key images in docs/images
+npm run profile    # rebuilds the default profile from src/profile.js
 ```
 
 To check approvals by hand without Stream Deck, take every Pending, Approve and Deny key off the deck, install the hook, then run `node scripts/approval-harness.js`. It holds permission prompts like the plugin does. Type `a` or `d` and Enter to approve or deny the oldest one.

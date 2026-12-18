@@ -9,6 +9,7 @@ import { sessionHoldFace, sessionStatusFace } from "../src/session-status-key.js
 import { HealthKey } from "../src/health-key.js";
 import { approveFace, denyFace, pendingFace } from "../src/approval-keys.js";
 import { AttentionKey } from "../src/attention-key.js";
+import { COLUMNS, ROWS, mainPositions } from "../src/profile.js";
 
 // A Monday morning, local time, so the weekly reset reads as a weekday.
 const now = new Date(2026, 11, 7, 10, 16, 0).getTime();
@@ -137,19 +138,63 @@ const strips = {
 	],
 };
 
-/** Lays key faces (SVG data URLs) side by side as one SVG. */
+/**
+ * A key the Stream Deck app draws itself (Text, Hotkey, folder): its title on
+ * a plain key, as an SVG data URL like the plugin's faces.
+ */
+const titleFace = (title, { folder = false } = {}) => {
+	const lines = title.split("\n");
+	const top = 72 - (lines.length - 1) * 11;
+	const text = lines
+		.map((line, i) => `<text x="72" y="${top + i * 22}" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">${line}</text>`)
+		.join("");
+	const mark = folder ? `<path d="M48 98h18l6 6h24v16H48z" fill="#4A4A48"/>` : "";
+	return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="#2A2A28"/>${mark}${text}</svg>`)}`;
+};
+
+/** The default profile's main page (src/profile.js), drawn with sample figures. */
+function profileRows() {
+	const sample = {
+		"session-status": [
+			sessionFace("working", { project: "api-server", title: "Rate limit the API", used: 41_000 }),
+			sessionFace("needs-you", { project: "claude-deck", title: "Ship the release", need: "permission-prompt", since: 2 * MINUTE }),
+			sessionFace("done", { project: "docs-site", title: "Fix broken links", used: 128_000, since: 6 * MINUTE }),
+			sessionFace("working", { project: "web-app", title: "Pick a chart library", used: 88_000 }),
+			sessionFace("done", { project: "notes", seen: true, since: 40 * MINUTE }),
+		],
+	};
+	const faces = {
+		attention: attentionFace({ slots: [attentionSlot(2, { status: "needs-you", need: "permission-prompt", title: "Ship the release", since: now - 2 * MINUTE })] }),
+		pending: pendingFace(held, slots),
+		approve: approveFace({ pending: held[0], status: hookOn, remaining: null }),
+		deny: denyFace({ pending: held[0] }),
+	};
+	const keys = mainPositions();
+	return Array.from({ length: ROWS }, (_, y) =>
+		Array.from({ length: COLUMNS }, (_, x) => {
+			const key = keys[`${x},${y}`];
+			if (key.kind !== "deck") return titleFace(key.title, { folder: key.kind === "folder" });
+			return key.id === "session-status" ? sample[key.id][key.settings.slot - 1] : faces[key.id];
+		}),
+	);
+}
+
+/** Lays key faces (SVG data URLs) out in rows as one SVG; one row is a strip. */
 function strip(faces) {
-	const width = GAP + faces.length * (KEY + GAP);
-	const height = KEY + 2 * GAP;
-	const keys = faces.map((face, i) => {
+	const rows = Array.isArray(faces[0]) ? faces : [faces];
+	const width = GAP + Math.max(...rows.map((r) => r.length)) * (KEY + GAP);
+	const height = GAP + rows.length * (KEY + GAP);
+	const keys = rows.flatMap((row, y) => row.map((face, x) => {
+		const i = `${y}-${x}`;
 		const svg = decodeURIComponent(face.slice(face.indexOf(",") + 1));
-		const x = GAP + i * (KEY + GAP);
 		return `<clipPath id="k${i}"><rect width="${KEY}" height="${KEY}" rx="${RADIUS}"/></clipPath>` +
-			`<g transform="translate(${x} ${GAP})"><g clip-path="url(#k${i})">${svg}</g></g>`;
-	});
+			`<g transform="translate(${GAP + x * (KEY + GAP)} ${GAP + y * (KEY + GAP)})"><g clip-path="url(#k${i})">${svg}</g></g>`;
+	}));
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
 		`<rect width="${width}" height="${height}" rx="${RADIUS + 6}" fill="#0E0E0D"/>${keys.join("")}</svg>`;
 }
+
+strips.profile = profileRows();
 
 const dir = "docs/images";
 await mkdir(dir, { recursive: true });
