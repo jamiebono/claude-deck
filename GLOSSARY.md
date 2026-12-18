@@ -33,7 +33,7 @@ The other kind of Needs you: the session waits for an answer that isn't allow or
 _Avoid_: Input needed, prompt
 
 **Slot**:
-A numbered position on the deck that holds one live session from the moment the session first appears until it ends. A new session takes the lowest free slot; a session never changes slots. When every slot is taken, a new session waits, and the oldest waiting session takes the next slot to come free.
+A numbered position on the deck that holds one live session from the moment the session first appears until it ends. A new session takes the lowest free slot; a session never changes slots. When every slot is taken, a new session waits, and the oldest waiting session takes the next slot to come free. A Session Context key can follow one slot instead of the latest reply.
 _Avoid_: Lane, channel, position
 
 **Hidden session**:

@@ -28,7 +28,7 @@
     {
       "UUID": "com.jamiebono.claude-deck.context",
       "Name": "Session Context",
-      "Tooltip": "How much of the smart zone (the first 150k tokens, where the model still reasons well) the most recently active Claude Code session has left, or, with the View setting, how full its context window is. Colors always follow the smart zone. Press to refresh.",
+      "Tooltip": "How much of the smart zone (the first 150k tokens, where the model still reasons well) the most recently active Claude Code session (or, with the Follow setting, the one on a Session Status slot) has left, or, with the View setting, how full its context window is. Colors always follow the smart zone. Press to refresh.",
       "Icon": "imgs/actions/context",
       "PropertyInspectorPath": "ui/context.html",
       "Controllers": ["Keypad"],

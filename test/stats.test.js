@@ -124,7 +124,7 @@ test("renderers return SVG data URIs, including with no data", () => {
 	}
 });
 
-test("summarize reports every session: where it started, when it began and last wrote, and its context", () => {
+test("summarize reports every session: where it started, its title, when it began and last wrote, and its context", () => {
 	const s = summarize(
 		[
 			rec({ ts: now - 2 * HOUR, session: "a", cwd: "C:\\work\\alpha", cacheRead: 40_000 }),
@@ -138,9 +138,11 @@ test("summarize reports every session: where it started, when it began and last 
 	assert.deepEqual(byId.a, {
 		sessionId: "a",
 		project: "alpha",
+		title: "",
 		startedAt: now - 2 * HOUR,
 		lastWriteAt: now - 10 * 60_000,
-		context: { used: 60_010, model: "claude-opus-5-5" },
+		// Idle since its main conversation last got a reply; the subagent doesn't count.
+		context: { used: 60_010, model: "claude-opus-5-5", idleMs: 30 * 60_000 },
 	});
 	assert.equal(byId.b.context.used, 10_000);
 });
@@ -167,6 +169,23 @@ test("the session title is the latest custom title, even when an AI title came l
 		titleLine("ai", "Something newer"),
 	]);
 	assert.equal((await reader.read(now)).context.title, "Approvals work");
+});
+
+test("every session carries its own session title, not only the latest one", async () => {
+	const { reader } = await readerOver([
+		titleLine("custom", "First session", "s1"),
+		titleLine("ai", "Second session", "s2"),
+		line({ ts: now - 2 * HOUR, id: "a", session: "s1" }),
+		line({ ts: now - HOUR, id: "b", session: "s2" }),
+	]);
+	const { sessions } = await reader.read(now);
+	assert.deepEqual(
+		sessions.map((s) => [s.sessionId, s.title]),
+		[
+			["s1", "First session"],
+			["s2", "Second session"],
+		],
+	);
 });
 
 test("with no custom title, the latest AI title is the session title", async () => {

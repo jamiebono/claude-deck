@@ -70,6 +70,8 @@ const strips = {
 		contextFace(131_000, { view: "contextWindow" }, "Refactor the usage reader"),
 		contextFace(64_000, { titleSize: "large", titleLines: "1" }, "Fix the flaky test"),
 		contextFace(64_000, {}, ""),
+		// A key following Session Status slot 3 while that slot is empty.
+		contextFace(64_000, { follow: "3" }),
 	],
 	"usage-left": [usageFace("fiveHour"), usageFace("weekly"), usageFace("fable")],
 	"session-status": [

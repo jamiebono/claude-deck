@@ -27,6 +27,14 @@
 </head>
 <body>
 	<div class="row">
+		<label for="follow">Follow</label>
+		<select id="follow">
+			<option value="latest">Latest reply</option>
+		</select>
+	</div>
+	<p>Latest reply follows whichever session Claude answered last, in any project. A slot follows the session on that Session Status slot until it ends, and shows "no session" while the slot is empty.</p>
+
+	<div class="row">
 		<label for="view">View</label>
 		<select id="view">
 			<option value="smartZone">Smart zone</option>
@@ -69,6 +77,10 @@
 		function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionInfo) {
 			// One settings object for every field, so saving one keeps the others.
 			const settings = JSON.parse(actionInfo).payload.settings ?? {};
+			// Slots 1 to 15, as on the Session Status keys (MAX_SLOTS in src/session-board.js).
+			const follow = document.getElementById("follow");
+			for (let slot = 1; slot <= 15; slot++) follow.add(new Option(`Slot ${slot}`, String(slot)));
+			follow.value = [...follow.options].some((o) => o.value === settings.follow) ? settings.follow : "latest";
 			const view = document.getElementById("view");
 			view.value = settings.view === "contextWindow" ? "contextWindow" : "smartZone";
 			const contextWindow = document.getElementById("contextWindow");
@@ -80,7 +92,7 @@
 
 			const socket = new WebSocket(`ws://127.0.0.1:${port}`);
 			socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
-			for (const select of [view, contextWindow, titleSize, titleLines]) {
+			for (const select of [follow, view, contextWindow, titleSize, titleLines]) {
 				select.addEventListener("change", () => {
 					settings[select.id] = select.value;
 					socket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: settings }));

@@ -1,7 +1,7 @@
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import { TranscriptReader } from "./stats.js";
 import { renderToday, renderWindow } from "./render.js";
-import { ContextKey } from "./context-key.js";
+import { ContextKey, followedSlot } from "./context-key.js";
 import { UsageKey, shownLimit } from "./usage-key.js";
 import { UsageReader } from "./usage-reader.js";
 import { launchClaude, listAgents } from "./claude.js";
@@ -42,9 +42,10 @@ class StatKey extends SingletonAction {
 		return this.render(latest, this.#settings.get(action.id) ?? {});
 	}
 
-	async draw() {
+	/** Redraws this action's keys: all of them, or those whose settings `match`. */
+	async draw(match = () => true) {
 		for (const action of this.actions) {
-			if (action.isKey()) await action.setImage(this.image(action));
+			if (action.isKey() && match(this.#settings.get(action.id) ?? {})) await action.setImage(this.image(action));
 		}
 	}
 
@@ -164,7 +165,8 @@ const slotOf = (settings) => Number(settings?.slot) || 1;
 
 /**
  * How often Claude Code's list of live sessions is read while a Session
- * Status, Pending, Approve or Deny key is visible.
+ * Status, Pending, Approve or Deny key is visible, or a Session Context key
+ * follows a slot.
  */
 const AGENTS_POLL_MS = 2_000;
 let agentsTimer = null;
@@ -180,7 +182,7 @@ function startAgentsPolling() {
 
 /** Stops reading the live sessions once no key that needs them is visible. */
 function stopAgentsPollingIfHidden() {
-	if (sessionAction.visible || approvalKeysVisible()) return;
+	if (sessionAction.visible || approvalKeysVisible() || contextAction.followsSlot) return;
 	agentsPolling = false;
 	clearTimeout(agentsTimer);
 	agentsTimer = null;
@@ -381,9 +383,12 @@ async function drawSessions() {
 	try {
 		sessions = board.snapshot(Date.now());
 		updateBlinking();
+		contextKey.takeSlots(sessions.slots);
 		const { alerts } = sessions;
 		await Promise.all([
 			sessionAction.draw(),
+			// A slot can change hands between refreshes, so the keys following one redraw with the board.
+			contextAction.draw((settings) => followedSlot(settings) !== null),
 			alerts.length > 0 && sessionAction.alert((settings) => alerts.includes(slotOf(settings))),
 		]);
 	} catch (err) {
@@ -667,8 +672,44 @@ async function readHealth({ forced = false } = {}) {
 	}
 }
 
+/**
+ * The Session Context action. A key whose Follow setting names a Session
+ * Status slot needs the live sessions, so it reads them like a Session Status key.
+ */
+class ContextAction extends StatKey {
+	/** Whether any Session Context key on the deck follows a slot. */
+	get followsSlot() {
+		return this.allSettings.some((s) => followedSlot(s) !== null);
+	}
+
+	async onWillAppear(ev) {
+		await super.onWillAppear(ev);
+		await this.#watchSlots();
+	}
+
+	/** The Follow setting may have just changed to a slot, or away from one. */
+	async onDidReceiveSettings(ev) {
+		await super.onDidReceiveSettings(ev);
+		await this.#watchSlots();
+	}
+
+	onWillDisappear(ev) {
+		super.onWillDisappear(ev);
+		// The disappearing action is still counted here, so check on the next tick.
+		setTimeout(stopAgentsPollingIfHidden, 0);
+	}
+
+	/** Starts reading the live sessions while some key follows a slot; stops when nothing needs them. */
+	async #watchSlots() {
+		if (!this.followsSlot) return stopAgentsPollingIfHidden();
+		// Hide idle sessions decides which session holds a slot, so it applies here too.
+		await loadSessionSettings();
+		startAgentsPolling();
+	}
+}
+
 const contextKey = new ContextKey();
-const contextAction = new StatKey("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings));
+const contextAction = new ContextAction("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings));
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
 	contextAction,
@@ -686,13 +727,15 @@ async function refresh() {
 		if (usageAction.visible) readUsage();
 		if (healthAction.visible) readHealth();
 		latest = await reader.read();
-		const { alert: leftSmartZone } = contextKey.update(latest);
+		// Each key showing a session that just left the smart zone flashes.
+		const { alerts: crossedSessions } = contextKey.update(latest);
 		board.observe(latest.sessions);
 		// Alert alongside the draws so a failed draw can't swallow the one-off alert.
 		await Promise.all([
-			...keys.filter((k) => k !== sessionAction).map((k) => k.draw()),
+			// Keys following a slot draw in drawSessions, once the slots are fresh too.
+			...keys.filter((k) => k !== sessionAction).map((k) => (k === contextAction ? k.draw((settings) => followedSlot(settings) === null) : k.draw())),
 			drawSessions(),
-			leftSmartZone && contextAction.alert(),
+			crossedSessions.length > 0 && contextAction.alert((settings) => crossedSessions.includes(contextKey.shownSession(settings))),
 		]);
 	} catch (err) {
 		streamDeck.logger.error(`refresh failed: ${err?.stack ?? err}`);
