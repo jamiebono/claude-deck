@@ -266,6 +266,8 @@ npm run profile    # rebuilds the default profile from src/profile.js
 
 To check approvals by hand without Stream Deck, take every Pending, Approve and Deny key off the deck, install the hook, then run `node scripts/approval-harness.js`. It holds permission prompts like the plugin does. Type `a` or `d` and Enter to approve or deny the oldest one.
 
+For a Claude Code cloud environment, set its setup script to `bash scripts/cloud-setup.sh`. It installs Node 24 if needed, runs `npm ci` and builds. The environment needs network access to `registry.npmjs.org`, plus `deb.nodesource.com` if its Node is older than 24, and no secrets. Cloud environments run Linux, where Stream Deck can't run, so use them for code, tests and docs.
+
 Stream Deck runs the plugin from one linked folder at a time. `npm run link` links the checkout you run it in, and switches the link if another checkout or worktree held it. To load a new build, a newly linked folder, or a changed manifest (such as a new action), quit and reopen the Stream Deck app. `npm run restart` reports success but has been seen to leave the old plugin running.
 
 ## Contributing

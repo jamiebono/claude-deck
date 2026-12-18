@@ -4,6 +4,7 @@
 import { AMBER, DIM, GREEN, ORANGE, RED, card, clip, key, labelLines, text, titleLabel } from "./render.js";
 import { APPROVAL_PORT } from "./hook-settings.js";
 import { HOLD_MS, formatCountdown } from "./key-hold.js";
+import { folderName } from "./folder-name.js";
 
 /** The most characters of the tool name that fit as the Pending headline. */
 const TOOL_CHARS = 9;
@@ -11,9 +12,6 @@ const TOOL_CHARS = 9;
 const LABEL_CHARS = 15;
 /** The most characters of the preview that fit on the bottom line. */
 const PREVIEW_CHARS = 16;
-
-/** The last part of a folder path, either slash. */
-const folderName = (cwd) => (cwd ? cwd.split(/[\\/]/).filter(Boolean).pop() ?? "" : "");
 
 /**
  * The Pending key: the oldest held permission prompt, from `held` (oldest
