@@ -20,6 +20,10 @@ _Avoid_: State, activity, busy/idle
 One kind of Needs you: the session asks whether it may use a tool, and waits for allow or deny. Sandbox and worker requests count as permission prompts.
 _Avoid_: Approval, permission request, dialog
 
+**Held permission prompt**:
+A permission prompt that the PermissionRequest hook has sent to the plugin, and that the deck can still answer. The plugin **drops** it, letting go with no decision so only the app's answer counts, when its session stops waiting on it or ends, when the hook's request closes, or after 590 seconds.
+_Avoid_: Pending request, approval, queued request
+
 **Question**:
 The other kind of Needs you: the session waits for an answer that isn't allow or deny, such as a multiple-choice question or an open dialog.
 _Avoid_: Input needed, prompt

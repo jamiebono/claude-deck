@@ -67,6 +67,8 @@ What follows for the design:
 - Claude Code doesn't tell the hook when the prompt was answered in the app. The plugin has to learn that from `claude agents --json`, when the session stops waiting on a permission prompt.
 - The hook's `session_id` equals `sessionId` in `claude agents --json`. That entry's `name` is the session's title, the desktop title included.
 
+Checked later, on 2026-12-18 while building issue #25: the plugin's own listener held a Bash permission prompt from `claude -p --permission-mode default --settings <scratch file>`. Its `allow` reply ran the command.
+
 Not verified:
 - A late deck `allow` after the user pressed **No** in the app. First-answer-wins says it is ignored.
 - What happens when the session ends while the hook waits.

@@ -26,6 +26,10 @@ const NEED_OF = {
 	"dialog open": "question",
 };
 
+/** Whether a session in `claude agents --json` is waiting on a permission prompt right now. */
+export const waitsOnPermissionPrompt = (agent) =>
+	STATUS_OF[agent?.status] === "needs-you" && NEED_OF[agent?.waitingFor] === "permission-prompt";
+
 /** The session statuses that flash the key when a session moves to them. */
 const ALERTING = new Set(["needs-you", "done"]);
 

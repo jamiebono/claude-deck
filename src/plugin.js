@@ -8,6 +8,9 @@ import { launchClaude, listAgents } from "./claude.js";
 import { MAX_SLOTS, SessionBoard } from "./session-board.js";
 import { sessionStatusFace } from "./session-status-key.js";
 import { parseAgents } from "./agents.js";
+import { ApprovalQueue } from "./approval-queue.js";
+import { ApprovalListener } from "./approval-listener.js";
+import { APPROVAL_PORT, HookSettings } from "./hook-settings.js";
 import { HealthKey } from "./health-key.js";
 import { HealthReader } from "./health-reader.js";
 import { STATUS_PAGE_URL, fetchServiceStatus } from "./service-status.js";
@@ -157,18 +160,62 @@ async function sendUsageStatus() {
 /** The slot a Session Status key shows: its setting, or slot 1. */
 const slotOf = (settings) => Number(settings?.slot) || 1;
 
-/** How often Claude Code's list of live sessions is read while a Session Status key is visible. */
+/**
+ * How often Claude Code's list of live sessions is read while a Session
+ * Status or Approve key is visible.
+ */
 const AGENTS_POLL_MS = 2_000;
+let agentsTimer = null;
+let agentsPolling = false;
+let loggedAgentsFailure = null;
+
+/** Starts reading the live sessions every AGENTS_POLL_MS, if it isn't already. */
+function startAgentsPolling() {
+	if (agentsPolling) return;
+	agentsPolling = true;
+	pollAgents();
+}
+
+/** Stops reading the live sessions once no key that needs them is visible. */
+function stopAgentsPollingIfHidden() {
+	if (sessionAction.visible || approveAction.visible) return;
+	agentsPolling = false;
+	clearTimeout(agentsTimer);
+	agentsTimer = null;
+}
+
+/**
+ * Reads the live sessions into the Session Status board and the approval
+ * queue, redraws, and schedules the next read once this one is done.
+ */
+async function pollAgents() {
+	try {
+		const readAt = Date.now();
+		const agents = parseAgents(await listAgents());
+		board.track(agents, readAt);
+		heldPrompts.track(agents, readAt);
+		if (latest) board.observe(latest.sessions);
+		await drawSessions();
+		logAgentsFailure(null);
+	} catch (err) {
+		// A failed read keeps the last known sessions rather than ending them all.
+		logAgentsFailure(err?.code ?? err?.message ?? String(err));
+	}
+	if (agentsPolling) agentsTimer = setTimeout(pollAgents, AGENTS_POLL_MS);
+}
+
+/** Logs when listing sessions starts or stops failing, not on every poll. */
+function logAgentsFailure(failure) {
+	if (failure === loggedAgentsFailure) return;
+	loggedAgentsFailure = failure;
+	streamDeck.logger.info(failure ? `listing sessions failed: ${failure}` : "listing sessions ok");
+}
 
 /**
  * The Session Status action. Claude Code's list of live sessions and the
  * transcripts' context feed one SessionBoard; each key draws its slot (ADR 0006).
  */
 class SessionStatusAction extends StatKey {
-	#pollTimer = null;
-	#polling = false;
-	#loggedFailure = null;
-
 	/**
 	 * A key with no slot yet, or with a slot another key already shows, takes
 	 * the lowest one no other key shows. Then polling starts.
@@ -183,14 +230,13 @@ class SessionStatusAction extends StatKey {
 			await ev.action.setSettings(ev.payload.settings);
 		}
 		await super.onWillAppear(ev);
-		this.#startPolling();
+		startAgentsPolling();
 	}
 
 	onWillDisappear(ev) {
 		super.onWillDisappear(ev);
-		setTimeout(() => {
-			if (!this.visible) this.#stopPolling();
-		}, 0);
+		// The disappearing action is still counted here, so check on the next tick.
+		setTimeout(stopAgentsPollingIfHidden, 0);
 	}
 
 	/** A press marks a Done or Needs you session in that slot as seen, then refreshes. */
@@ -198,40 +244,6 @@ class SessionStatusAction extends StatKey {
 		board.acknowledge(slotOf(ev.payload.settings));
 		await drawSessions();
 		await super.onKeyDown(ev);
-	}
-
-	#startPolling() {
-		if (this.#polling) return;
-		this.#polling = true;
-		this.#poll();
-	}
-
-	#stopPolling() {
-		this.#polling = false;
-		clearTimeout(this.#pollTimer);
-		this.#pollTimer = null;
-	}
-
-	/** Reads the live sessions, redraws, and schedules the next read once this one is done. */
-	async #poll() {
-		try {
-			const agents = parseAgents(await listAgents());
-			board.track(agents, Date.now());
-			if (latest) board.observe(latest.sessions);
-			await drawSessions();
-			this.#logFailure(null);
-		} catch (err) {
-			// A failed read keeps the last known sessions rather than ending them all.
-			this.#logFailure(err?.code ?? err?.message ?? String(err));
-		}
-		if (this.#polling) this.#pollTimer = setTimeout(() => this.#poll(), AGENTS_POLL_MS);
-	}
-
-	/** Logs when listing sessions starts or stops failing, not on every poll. */
-	#logFailure(failure) {
-		if (failure === this.#loggedFailure) return;
-		this.#loggedFailure = failure;
-		streamDeck.logger.info(failure ? `listing sessions failed: ${failure}` : "listing sessions ok");
 	}
 }
 
@@ -281,6 +293,101 @@ async function drawSessions() {
 		streamDeck.logger.error(`session draw failed: ${err?.stack ?? err}`);
 	}
 }
+
+/** The held permission prompts: those the hook has sent and the deck hasn't answered (ADR 0007). */
+const heldPrompts = new ApprovalQueue();
+const listener = new ApprovalListener({ queue: heldPrompts });
+const hookSettings = new HookSettings();
+/** How the listener's last start went: `{ listening, failure }`. */
+let listenerState = { listening: false, failure: null };
+/** Starts and stops run one after another, so a quick hide and show can't race. */
+let listenerTurn = Promise.resolve();
+
+/** Runs `step` after every earlier listener start or stop has finished. */
+function onListenerTurn(step) {
+	listenerTurn = listenerTurn.then(step).catch((err) => streamDeck.logger.error(`approval listener: ${err?.stack ?? err}`));
+	return listenerTurn;
+}
+
+/**
+ * The Approve action. While one of its keys is visible, the plugin listens
+ * for the PermissionRequest hook and reads the live sessions; with none
+ * visible it doesn't listen, so the hook's requests fail and the app's own
+ * prompt carries on alone. Its Property Inspector installs and removes the
+ * hook (ADR 0007).
+ */
+class ApproveAction extends SingletonAction {
+	manifestId = "com.jamiebono.claude-deck.approve";
+
+	get visible() {
+		return [...this.actions].length > 0;
+	}
+
+	async onWillAppear() {
+		startAgentsPolling();
+		await onListenerTurn(async () => {
+			const was = listenerState.failure;
+			listenerState = await listener.start();
+			if (listenerState.failure !== was) {
+				streamDeck.logger.info(
+					listenerState.failure ? `approval listener failed: ${listenerState.failure}` : `approval listener on port ${APPROVAL_PORT}`,
+				);
+			}
+		});
+		await sendApprovalStatus();
+	}
+
+	onWillDisappear() {
+		// The disappearing action is still counted here, so check on the next tick.
+		setTimeout(() => {
+			stopAgentsPollingIfHidden();
+			if (this.visible) return;
+			onListenerTurn(async () => {
+				if (this.visible) return;
+				await listener.stop();
+				listenerState = { listening: false, failure: null };
+			});
+		}, 0);
+	}
+
+	onPropertyInspectorDidAppear() {
+		return sendApprovalStatus();
+	}
+
+	/** The Property Inspector's Install and Remove buttons. */
+	async onSendToPlugin(ev) {
+		const command = ev.payload?.command;
+		if (command !== "install" && command !== "remove") return;
+		let error = null;
+		try {
+			await (command === "install" ? hookSettings.install() : hookSettings.remove());
+			streamDeck.logger.info(`approval hook: ${command} done`);
+		} catch (err) {
+			error = err?.message ?? String(err);
+			streamDeck.logger.warn(`approval hook: ${command} failed: ${error}`);
+		}
+		await sendApprovalStatus(error);
+	}
+}
+
+/**
+ * Tells an open Approve settings page whether the hook is installed, whether
+ * the port could be bound, and why the last Install or Remove failed, if it did.
+ */
+async function sendApprovalStatus(error = null) {
+	if (streamDeck.ui.action?.manifestId !== approveAction.manifestId) return;
+	const hook = await hookSettings.status();
+	await streamDeck.ui.sendToPropertyInspector({
+		installed: hook.installed,
+		error: error ?? hook.error,
+		port: APPROVAL_PORT,
+		listening: listenerState.listening,
+		portFailure: listenerState.failure,
+	});
+}
+
+const approveAction = new ApproveAction();
+
 
 /**
  * The Service Health action. Its status comes from Anthropic's public status
@@ -384,4 +491,5 @@ function stopTimerIfHidden() {
 }
 
 for (const k of keys) streamDeck.actions.registerAction(k);
+streamDeck.actions.registerAction(approveAction);
 streamDeck.connect();
