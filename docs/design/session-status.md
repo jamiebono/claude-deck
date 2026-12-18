@@ -35,6 +35,16 @@ The plugin runs `claude agents --json` every 2 seconds while a Session Status ke
 | --- | --- |
 | `busy` | Working |
 | `waiting` (with `waitingFor`, e.g. `permission prompt`) | Needs you |
+
+Needs you also has a kind, from `waitingFor`, which the key shows as its headline:
+
+| `waitingFor` | Kind | Headline |
+| --- | --- | --- |
+| `permission prompt`, `sandbox request`, `worker request` | Permission prompt | `approve?` |
+| `input needed`, `dialog open` | Question | `question` |
+| missing, or any other value | none | `needs you` |
+
+The kind is not a status: when it changes while a session stays Needs you, the key redraws but doesn't alert again, and a seen session stays seen.
 | `idle` | Done |
 
 A session in the list is live; one missing from it has ended. Transcripts add only each live session's context (the smart-zone bar); they never make a session live.
@@ -102,7 +112,7 @@ Found through [code-command-center](https://github.com/ThomasAlbin/code-command-
 - Interactive sessions have `sessionId`, `pid`, `cwd`, `startedAt`, `name` (the session title) and `status`. In testing, `busy` while a turn ran, `idle` once it finished, and `waiting` with `waitingFor: "permission prompt"` while a permission prompt was open.
 - A session killed mid-prompt (terminal tab closed) was gone from the next listing.
 - It also lists background agents (`kind: "background"`, `state: "blocked"`), some months old. The plugin leaves them out.
-- Not yet seen: the other `waitingFor` values (a question, an elicitation), and whether `status` ever lags the screen.
+- Not yet seen: the other `waitingFor` values (a question, an elicitation), and whether `status` ever lags the screen. The values the plugin maps (`input needed`, `dialog open`, `sandbox request`, `worker request`) come from Claude Code's agent view docs, not a live listing.
 
 ### Hooks, tried first (ADR 0005)
 

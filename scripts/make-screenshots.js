@@ -35,8 +35,8 @@ const usageFace = (limit) => {
 };
 
 /** A Session Status key for one slot, from a sample SessionBoard slot view. */
-const sessionFace = (status, { used = 64_000, since = 3 * MINUTE, seen = false, project = "claude-deck", blink = false } = {}) =>
-	sessionStatusFace({ slot: 1, sessionId: "s", project, status, since: now - since, seen, context: { used, model: "m" } }, 1, now, { blink });
+const sessionFace = (status, { used = 64_000, since = 3 * MINUTE, seen = false, project = "claude-deck", blink = false, need = null } = {}) =>
+	sessionStatusFace({ slot: 1, sessionId: "s", project, status, need, since: now - since, seen, context: { used, model: "m" } }, 1, now, { blink });
 
 const strips = {
 	keys: [
@@ -54,8 +54,9 @@ const strips = {
 	"usage-left": [usageFace("fiveHour"), usageFace("weekly"), usageFace("fable")],
 	"session-status": [
 		sessionFace("working", { project: "api-server", used: 41_000 }),
-		sessionFace("needs-you", { project: "claude-deck", blink: true, since: 2 * MINUTE }),
-		sessionFace("needs-you", { project: "claude-deck", since: 2 * MINUTE }),
+		sessionFace("needs-you", { project: "claude-deck", need: "permission-prompt", blink: true, since: 2 * MINUTE }),
+		sessionFace("needs-you", { project: "claude-deck", need: "permission-prompt", since: 2 * MINUTE }),
+		sessionFace("needs-you", { project: "web-app", need: "question", used: 88_000, since: MINUTE }),
 		sessionFace("done", { project: "docs-site", used: 128_000, since: 6 * MINUTE }),
 		sessionStatusFace(undefined, 5, now),
 	],

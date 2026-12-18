@@ -74,3 +74,16 @@ test("once pressed, needs you stops blinking but stays red; other statuses never
 	assert.equal(pressed.headlineColor, RED);
 	assert.equal(read(sessionStatusFace(slot({ status: "done" }), 1, now, { blink: true })).background, BG);
 });
+
+test("needs you names its kind: approve? for a permission prompt, question for a question", () => {
+	const at = (need) => read(sessionStatusFace(slot({ status: "needs-you", need }), 1, now));
+	assert.deepEqual([at("permission-prompt").headline, at("permission-prompt").headlineColor], ["approve?", RED]);
+	assert.deepEqual([at("question").headline, at("question").headlineColor], ["question", RED]);
+	assert.equal(at(null).headline, "needs you", "no known kind keeps the plain headline");
+});
+
+test("the kind blinks like needs you", () => {
+	const lit = read(sessionStatusFace(slot({ status: "needs-you", need: "question" }), 1, now, { blink: true }));
+	assert.equal(lit.background, RED);
+	assert.equal(lit.headline, "question");
+});
