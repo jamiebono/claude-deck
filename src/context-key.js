@@ -6,7 +6,7 @@ export const SMART_ZONE = 150_000;
 /** Where the key turns amber, to warn before the edge of the smart zone. */
 export const SMART_ZONE_WARNING = 120_000;
 /** Characters of a session title that fit on one of the key's two small top lines. */
-const TITLE_LINE_CHARS = 17;
+const TITLE_LINE_CHARS = 16;
 /** Characters of a project name that fit on the key's one normal-size top line. */
 const PROJECT_CHARS = 13;
 /** The two context windows a session can have. */

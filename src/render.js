@@ -72,14 +72,14 @@ export function card(label, value, detail, valueColor = "#FFFFFF") {
 /** The most lines a gauge's label can take: two, for a session title. */
 export const MAX_LABEL_LINES = 2;
 /** Size of the smaller text a two-line gauge label uses, in pixels. */
-const SMALL_LABEL_PX = 12;
+const SMALL_LABEL_PX = 14;
 
 /** A gauge's label: one line at the usual size, or up to two smaller lines above the headline. */
 function labelLines(label, fill) {
 	const lines = Array.isArray(label)
 		? label.length === 1
-			? [text(72, 26, SMALL_LABEL_PX, fill, label[0], 700)]
-			: label.slice(0, MAX_LABEL_LINES).map((l, i) => text(72, 19 + i * 15, SMALL_LABEL_PX, fill, l, 700))
+			? [text(72, 27, SMALL_LABEL_PX, fill, label[0], 700)]
+			: label.slice(0, MAX_LABEL_LINES).map((l, i) => text(72, 21 + i * 17, SMALL_LABEL_PX, fill, l, 700))
 		: [text(72, 28, 16, fill, label, 700)];
 	return `<g class="label">${lines.join("")}</g>`;
 }

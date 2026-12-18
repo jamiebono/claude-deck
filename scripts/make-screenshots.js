@@ -19,7 +19,7 @@ const GAP = 16;
 const RADIUS = 18;
 const KEY = 144;
 
-const contextFace = (used, settings, title = "Add session titles to the key") => {
+const contextFace = (used, settings, title = "Approvals from the deck keys") => {
 	const key = new ContextKey();
 	key.update({ context: { used, project: "claude-deck", title, model: "claude-opus-5-5", sessionId: "s", idleMs: 0 } });
 	return key.face(settings);

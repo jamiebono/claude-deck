@@ -253,9 +253,9 @@ const titled = (title) => {
 
 test("the key shows the session title on up to two lines, in place of the project", () => {
 	const key = new ContextKey();
-	key.update(titled("Add session titles to the key"));
+	key.update(titled("Approvals from the deck keys"));
 	const face = read(key.face());
-	assert.deepEqual(face.labelLines, ["Add session", "titles to the key"]);
+	assert.deepEqual(face.labelLines, ["Approvals from", "the deck keys"]);
 	assert.equal(face.headline, "103k left");
 });
 
