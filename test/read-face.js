@@ -8,6 +8,8 @@ export function read(face) {
 	const texts = [...svg.matchAll(/<text[^>]*fill="([^"]+)"[^>]*>([^<]*)<\/text>/g)];
 	const rects = [...svg.matchAll(/<rect[^>]*?(?:width="(\d+)")[^>]*?fill="([^"]+)"/g)];
 	const bar = rects.length >= 3 ? rects[2] : null; // background, track, fill
+	// The pace tick, as a share of the bar's length from its left end.
+	const tick = svg.match(/<rect class="tick" x="([\d.]+)" [^>]*width="([\d.]+)"/);
 	return {
 		background: rects[0]?.[2] ?? null,
 		title: texts[0] && unescape(texts[0][2]),
@@ -16,5 +18,6 @@ export function read(face) {
 		detail: texts[2] && unescape(texts[2][2]),
 		barWidth: bar ? Number(bar[1]) : null,
 		barColor: bar ? bar[2] : null,
+		tick: tick ? (Number(tick[1]) + Number(tick[2]) / 2 - 16) / 112 : null,
 	};
 }

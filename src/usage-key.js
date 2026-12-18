@@ -14,6 +14,9 @@ export const USAGE_LEFT_WARNING = 25;
 export const USAGE_LEFT_LOW = 10;
 /** How old the latest good read can get before the key greys out. */
 export const STALE_AFTER_MS = 15 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** How long each usage limit's usage window lasts. */
+export const USAGE_WINDOW_MS = { fiveHour: 5 * HOUR_MS, weekly: 7 * 24 * HOUR_MS, fable: 7 * 24 * HOUR_MS };
 /** A reset closer than this many minutes shows as a countdown; further away, as a weekday and time. */
 const COUNTDOWN_WITHIN_MINUTES = 24 * 60;
 
@@ -23,6 +26,17 @@ const twoDigits = (n) => String(n).padStart(2, "0");
 
 /** The usage limit a key with these settings shows. */
 export const shownLimit = ({ limit } = {}) => (LIMITS.includes(limit) ? limit : DEFAULT_LIMIT);
+
+/**
+ * Pace (GLOSSARY.md): the share of a usage limit's usage window that has
+ * passed at `now`, from 0 to 1, worked out back from when the window resets.
+ * Null when the report gives no reset time.
+ */
+export function pace(limit, resetsAt, now) {
+	if (resetsAt === null) return null;
+	const length = USAGE_WINDOW_MS[limit];
+	return Math.min(Math.max((length - (resetsAt - now)) / length, 0), 1);
+}
 
 const colorFor = (left) => (left <= USAGE_LEFT_LOW ? RED : left <= USAGE_LEFT_WARNING ? AMBER : GREEN);
 
@@ -84,6 +98,10 @@ export class UsageKey {
 		if (figure.resetsAt !== null && now >= figure.resetsAt) return blank("no data");
 		const age = now - this.#reading.readAt;
 		const stale = age > STALE_AFTER_MS;
+		// The bar drains, so on pace means usage left reaches past the tick at
+		// the share of the window still to come. A stale figure gets no tick:
+		// the bar no longer says where usage is.
+		const passed = stale ? null : pace(limit, figure.resetsAt, now);
 		return gauge({
 			label,
 			headline: `${figure.left}%`,
@@ -91,6 +109,7 @@ export class UsageKey {
 			fill: figure.left / 100,
 			barColor: stale ? DIM : colorFor(figure.left),
 			detail: stale ? `stale · ${formatDuration(age)}` : formatReset(figure.resetsAt, now),
+			tick: passed === null ? null : 1 - passed,
 		});
 	}
 }
