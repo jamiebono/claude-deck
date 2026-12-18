@@ -123,15 +123,15 @@ Requires Node 24+ and Stream Deck 7.1+.
 npm install
 npm test           # unit tests for parsing, windows and rendering
 npm run build      # bundles src/ into com.jamiebono.claude-deck.sdPlugin/bin/plugin.js
-npm run link       # symlinks the plugin into Stream Deck (once)
-npm run restart    # reloads the plugin after a rebuild
+npm run link       # points Stream Deck at this checkout's plugin folder
+npm run restart    # asks Stream Deck to restart the plugin; not reliable, see below
 npm run validate   # checks the manifest
 npm run icons      # re-renders the PNG plugin icon from icon.svg
 npm run pack       # checks, then writes dist/Claude-Deck-<version>.streamDeckPlugin to share
 npm run screenshots # re-renders the README's key images in docs/images
 ```
 
-A newly linked plugin appears only after the Stream Deck app is restarted.
+Stream Deck runs the plugin from one linked folder at a time. `npm run link` links the checkout you run it in, and switches the link if another checkout or worktree held it. To load a new build, a newly linked folder, or a changed manifest (such as a new action), quit and reopen the Stream Deck app. `npm run restart` reports success but has been seen to leave the old plugin running.
 
 ## Contributing
 
