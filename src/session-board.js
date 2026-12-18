@@ -13,6 +13,19 @@ const STATUS_OF = {
 	idle: "done",
 };
 
+/**
+ * The kind of Needs you for each `waitingFor` that `claude agents --json`
+ * reports: a permission prompt or a question (GLOSSARY.md). Any other value
+ * names no kind, so an undocumented new one can't break the key.
+ */
+const NEED_OF = {
+	"permission prompt": "permission-prompt",
+	"sandbox request": "permission-prompt",
+	"worker request": "permission-prompt",
+	"input needed": "question",
+	"dialog open": "question",
+};
+
 /** The session statuses that flash the key when a session moves to them. */
 const ALERTING = new Set(["needs-you", "done"]);
 
@@ -32,7 +45,7 @@ export class SessionBoard {
 
 	/**
 	 * Takes Claude Code's list of live interactive sessions:
-	 * `[{ sessionId, cwd, startedAt, status }]`. A session in the list is live
+	 * `[{ sessionId, cwd, startedAt, status, waitingFor }]`. A session in the list is live
 	 * and has its status; one missing from it has ended. Pass only a list that
 	 * was read in full: a failed read is not an empty list.
 	 */
@@ -41,15 +54,18 @@ export class SessionBoard {
 		for (const id of [...this.#sessions.keys()]) if (!listed.has(id)) this.#end(id);
 		for (const a of [...agents].sort((x, y) => x.startedAt - y.startedAt)) {
 			const status = STATUS_OF[a.status];
-			const s = this.#sessions.get(a.sessionId);
+			let s = this.#sessions.get(a.sessionId);
 			if (!s) {
-				this.#add(a.sessionId, folderName(a.cwd ?? ""), status ?? "working", now);
+				s = this.#add(a.sessionId, folderName(a.cwd ?? ""), status ?? "working", now);
 			} else if (status && status !== s.status) {
 				s.status = status;
 				s.since = now;
 				s.seen = false;
 				if (ALERTING.has(status)) this.#alerting.add(s.sessionId);
 			}
+			// The kind can change while the session stays Needs you: that only
+			// redraws the key, it isn't a new status.
+			s.need = s.status === "needs-you" ? (NEED_OF[a.waitingFor] ?? null) : null;
 		}
 	}
 
@@ -80,11 +96,12 @@ export class SessionBoard {
 	snapshot(now) {
 		const slots = [...this.#sessions.values()]
 			.filter((s) => s.slot !== null)
-			.map(({ slot, sessionId, project, status, since, seen, context }) => ({
+			.map(({ slot, sessionId, project, status, need, since, seen, context }) => ({
 				slot,
 				sessionId,
 				project,
 				status,
+				need,
 				since,
 				seen,
 				context,
@@ -96,7 +113,9 @@ export class SessionBoard {
 
 	/** A new live session, in the lowest free slot or waiting for one. */
 	#add(id, project, status, now) {
-		this.#sessions.set(id, { sessionId: id, project, status, since: now, seen: false, context: null, slot: this.#freeSlot() });
+		const s = { sessionId: id, project, status, need: null, since: now, seen: false, context: null, slot: this.#freeSlot() };
+		this.#sessions.set(id, s);
+		return s;
 	}
 
 	/** The session leaves its slot, and the oldest waiting session takes it. */

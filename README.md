@@ -10,7 +10,7 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Session Context** | How much of the smart zone the most recently active session has left (e.g. `38k left`, or `+22k` once past it), with its project folder, tokens used out of the context window, and a bar |
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains and the time the limit resets |
-| **Session Status** | One running Claude Code session per key: working, needs you (blinking) or done, with its own smart-zone bar |
+| **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar |
 
 The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status).
 
@@ -92,14 +92,16 @@ That last one happens to a healthy setup. Claude Code now and then returns its r
 
 ## Session Status
 
-![Session Status keys: working, needs you in its lit and unlit blink frames, done, and an empty slot](docs/images/session-status.png)
+![Session Status keys: working, a permission prompt (approve?) in its lit and unlit blink frames, a question, done, and an empty slot](docs/images/session-status.png)
 
 Each Session Status key shows one running Claude Code session, so you can run several side by side and see which one needs you. It has been tried with sessions in a terminal and in the Claude desktop app's Code tab. Chats in the Claude desktop app aren't shown.
 
 | Headline | Means |
 | --- | --- |
 | `working` (blue) | The session is in the middle of a turn |
-| `needs you` (red, blinking) | The session is waiting on a permission prompt |
+| `approve?` (red, blinking) | The session is waiting on a permission prompt: it wants to use a tool and needs allow or deny |
+| `question` (red, blinking) | The session is waiting on your answer to a question, such as a multiple-choice question or an open dialog |
+| `needs you` (red, blinking) | The session is waiting on you, and Claude Code didn't say for what |
 | `done` (green) | The turn finished; the session is waiting for your next prompt |
 | `—` / `no session` | No running session holds this key's slot |
 
@@ -107,9 +109,9 @@ The top line is the session's project folder. The bar and its colours are the se
 
 **Slots.** Each key has a **Slot** setting, 1 to 15. A running session takes the lowest free slot when it starts and keeps it until it ends, so keys don't swap sessions while you look at them. When a session ends, its key empties and the next session to start takes it. A key you drag onto the deck takes the lowest slot no other Session Status key shows, so three keys become slots 1, 2 and 3. If more sessions run than you have keys, the extra ones wait for a free slot, oldest first.
 
-**Alerts.** A key flashes the Stream Deck alert once when its session moves to needs you or done. While a session needs you, its whole key blinks red. Pressing a key marks its session as seen until its status next changes: a done key dims, and a needs you key stops blinking but stays red.
+**Alerts.** A key flashes the Stream Deck alert once when its session moves to needs you or done. While a session needs you, its whole key blinks red. Pressing a key marks its session as seen until its status next changes: a done key dims, and a needs you key stops blinking but stays red. `approve?`, `question` and `needs you` are all the same status, needs you: if a session switches from one to another without getting going again, its key redraws but doesn't flash again, and pressing it still counts.
 
-**Where it comes from.** While at least one Session Status key is on the deck, the plugin runs `claude agents --json` every 2 seconds ([ADR 0006](docs/adr/0006-session-status-comes-from-claude-agents.md)). That's Claude Code's list of the sessions running on this computer, with whether each is busy, waiting or idle. It needs no setup and changes nothing in Claude Code's settings. The plugin finds `claude` the same way as for [Usage Left](#usage-left). Background agents (`claude agents` in agent view) aren't shown. If a check fails, the keys keep the sessions they last knew. The output of `claude agents --json` isn't documented, so a Claude Code update could break this key.
+**Where it comes from.** While at least one Session Status key is on the deck, the plugin runs `claude agents --json` every 2 seconds ([ADR 0006](docs/adr/0006-session-status-comes-from-claude-agents.md)). That's Claude Code's list of the sessions running on this computer, with whether each is busy, waiting or idle, and what a waiting one is waiting for. It needs no setup and changes nothing in Claude Code's settings. The plugin finds `claude` the same way as for [Usage Left](#usage-left). Background agents (`claude agents` in agent view) aren't shown. If a check fails, the keys keep the sessions they last knew. The output of `claude agents --json` isn't documented, so a Claude Code update could break this key.
 
 ## Develop
 
