@@ -17,7 +17,7 @@ For anything bigger than a small fix, open an issue first so we can agree on the
 
 1. Fork the repo and make a branch from `main`.
 2. Set up as in [Develop](README.md#develop): Node 24+, `npm install`, then `npm run link` to load your copy into Stream Deck, and quit and reopen the Stream Deck app. Run `npm run link` again from another checkout to switch to it.
-3. Make the change, with tests for any new behavior. The tests live in `test/` and run with `node --test`.
+3. Make the change, with tests for any new behavior. The tests live in `test/` and run with `node --test`. For trying things by hand, use `scratch/`, which git ignores (see [scratch/README.md](scratch/README.md)).
 4. Run `npm run check`. It builds, runs the tests and validates the manifest, and CI runs the same thing on every pull request.
 5. Open a pull request that says what changed and why, and links the issue.
 

@@ -3,3 +3,5 @@ node_modules/
 *.sdPlugin/logs/
 logs/
 dist/
+scratch/*
+!scratch/README.md
