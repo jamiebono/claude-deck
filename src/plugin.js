@@ -11,6 +11,8 @@ import { parseAgents } from "./agents.js";
 import { ApprovalQueue } from "./approval-queue.js";
 import { ApprovalListener } from "./approval-listener.js";
 import { APPROVAL_PORT, HookSettings } from "./hook-settings.js";
+import { ApproveHold } from "./approve-hold.js";
+import { approveFace, denyFace, pendingFace } from "./approval-keys.js";
 import { HealthKey } from "./health-key.js";
 import { HealthReader } from "./health-reader.js";
 import { STATUS_PAGE_URL, fetchServiceStatus } from "./service-status.js";
@@ -162,7 +164,7 @@ const slotOf = (settings) => Number(settings?.slot) || 1;
 
 /**
  * How often Claude Code's list of live sessions is read while a Session
- * Status or Approve key is visible.
+ * Status, Pending, Approve or Deny key is visible.
  */
 const AGENTS_POLL_MS = 2_000;
 let agentsTimer = null;
@@ -178,7 +180,7 @@ function startAgentsPolling() {
 
 /** Stops reading the live sessions once no key that needs them is visible. */
 function stopAgentsPollingIfHidden() {
-	if (sessionAction.visible || approveAction.visible) return;
+	if (sessionAction.visible || approvalKeysVisible()) return;
 	agentsPolling = false;
 	clearTimeout(agentsTimer);
 	agentsTimer = null;
@@ -196,6 +198,8 @@ async function pollAgents() {
 		heldPrompts.track(agents, readAt);
 		if (latest) board.observe(latest.sessions);
 		await drawSessions();
+		// The Pending key's slot comes from the fresh snapshot.
+		if (approvalKeysVisible()) await (readAt - hookCheckedAt >= REFRESH_MS ? refreshApprovalStatus() : drawApprovals());
 		logAgentsFailure(null);
 	} catch (err) {
 		// A failed read keeps the last known sessions rather than ending them all.
@@ -295,11 +299,13 @@ async function drawSessions() {
 }
 
 /** The held permission prompts: those the hook has sent and the deck hasn't answered (ADR 0007). */
-const heldPrompts = new ApprovalQueue();
+const heldPrompts = new ApprovalQueue({ onChange: () => drawApprovals() });
 const listener = new ApprovalListener({ queue: heldPrompts });
 const hookSettings = new HookSettings();
 /** How the listener's last start went: `{ listening, failure }`. */
 let listenerState = { listening: false, failure: null };
+/** Whether the hook was installed when last checked. */
+let hookInstalled = false;
 /** Starts and stops run one after another, so a quick hide and show can't race. */
 let listenerTurn = Promise.resolve();
 
@@ -309,49 +315,179 @@ function onListenerTurn(step) {
 	return listenerTurn;
 }
 
+/** The oldest held permission prompt: the one the Pending key shows, and Approve and Deny answer. */
+const pendingPrompt = () => heldPrompts.held()[0] ?? null;
+
+/** Whether any Pending, Approve or Deny key is on the deck right now. */
+const approvalKeysVisible = () => approvalActions.some((a) => a.visible);
+
+/** Starts the listener and reading the live sessions, then redraws the approval keys. */
+async function startApprovals() {
+	startAgentsPolling();
+	await onListenerTurn(async () => {
+		const was = listenerState.failure;
+		listenerState = await listener.start();
+		if (listenerState.failure !== was) {
+			streamDeck.logger.info(
+				listenerState.failure ? `approval listener failed: ${listenerState.failure}` : `approval listener on port ${APPROVAL_PORT}`,
+			);
+		}
+	});
+	await refreshApprovalStatus();
+}
+
+/** Stops listening once no approval key is on the deck, so the hook's requests fail and the app's prompt carries on alone. */
+function stopApprovalsIfHidden() {
+	stopAgentsPollingIfHidden();
+	if (approvalKeysVisible()) return;
+	onListenerTurn(async () => {
+		if (approvalKeysVisible()) return;
+		await listener.stop();
+		listenerState = { listening: false, failure: null };
+	});
+}
+
+/** When the hook was last read, so a hook removed by hand shows within a refresh. */
+let hookCheckedAt = 0;
+
+/** Reads whether the hook is installed, then redraws the approval keys and an open Approve settings page. */
+async function refreshApprovalStatus(error = null) {
+	const hook = await hookSettings.status();
+	hookInstalled = hook.installed;
+	hookCheckedAt = Date.now();
+	await Promise.all([drawApprovals(), sendApprovalStatus(error ?? hook.error)]);
+}
+
+/** The hook's status as the Approve key and its settings page show it. */
+const approvalStatus = () => ({ installed: hookInstalled, listening: listenerState.listening, portFailure: listenerState.failure });
+
 /**
- * The Approve action. While one of its keys is visible, the plugin listens
- * for the PermissionRequest hook and reads the live sessions; with none
- * visible it doesn't listen, so the hook's requests fail and the app's own
- * prompt carries on alone. Its Property Inspector installs and removes the
- * hook (ADR 0007).
+ * The ID of the prompt the Pending key last drew, which an Approve hold aims
+ * at, so a press can't lock onto a prompt you haven't seen yet. Null when it
+ * drew nothing.
  */
-class ApproveAction extends SingletonAction {
-	manifestId = "com.jamiebono.claude-deck.approve";
+let shownPendingId = null;
+
+/** Redraws the Pending, Approve and Deny keys. */
+async function drawApprovals() {
+	shownPendingId = pendingPrompt()?.id ?? null;
+	try {
+		await Promise.all(approvalActions.map((a) => a.draw()));
+	} catch (err) {
+		streamDeck.logger.error(`approval draw failed: ${err?.stack ?? err}`);
+	}
+}
+
+/**
+ * One of the keys that answer held permission prompts. While any is visible,
+ * the plugin listens for the PermissionRequest hook and reads the live
+ * sessions (ADR 0007). `face()` draws its keys.
+ */
+class ApprovalKey extends SingletonAction {
+	/** `face()` draws this action's keys; ApproveAction draws its own instead. */
+	constructor(manifestId, face) {
+		super();
+		this.manifestId = manifestId;
+		if (face) this.face = face;
+	}
 
 	get visible() {
 		return [...this.actions].length > 0;
 	}
 
+	async draw() {
+		const image = this.face();
+		for (const action of this.actions) if (action.isKey()) await action.setImage(image);
+	}
+
 	async onWillAppear() {
-		startAgentsPolling();
-		await onListenerTurn(async () => {
-			const was = listenerState.failure;
-			listenerState = await listener.start();
-			if (listenerState.failure !== was) {
-				streamDeck.logger.info(
-					listenerState.failure ? `approval listener failed: ${listenerState.failure}` : `approval listener on port ${APPROVAL_PORT}`,
-				);
-			}
-		});
-		await sendApprovalStatus();
+		await startApprovals();
 	}
 
 	onWillDisappear() {
 		// The disappearing action is still counted here, so check on the next tick.
-		setTimeout(() => {
-			stopAgentsPollingIfHidden();
-			if (this.visible) return;
-			onListenerTurn(async () => {
-				if (this.visible) return;
-				await listener.stop();
-				listenerState = { listening: false, failure: null };
-			});
-		}, 0);
+		setTimeout(stopApprovalsIfHidden, 0);
+	}
+}
+
+/** The Pending key: pressing it refreshes, like any stat key. */
+class PendingAction extends ApprovalKey {
+	async onKeyDown() {
+		await Promise.all([refresh(), refreshApprovalStatus()]);
+	}
+}
+
+/** The Deny key: a tap denies the pending permission prompt, and Claude carries on. */
+class DenyAction extends ApprovalKey {
+	async onKeyDown(ev) {
+		const pending = pendingPrompt();
+		if (pending && heldPrompts.deny(pending.id)) {
+			streamDeck.logger.info(`denied ${pending.tool} from the deck`);
+			await ev.action.showOk();
+		}
+	}
+}
+
+/** How often the Approve key redraws its countdown while it's held. */
+const HOLD_TICK_MS = 100;
+
+/**
+ * The Approve key. Holding it for a second approves the prompt the Pending
+ * key showed when the hold began. Its Property Inspector installs and removes
+ * the hook.
+ */
+class ApproveAction extends ApprovalKey {
+	#hold = new ApproveHold({
+		isHeld: (id) => heldPrompts.held().some((p) => p.id === id),
+		allow: (id) => {
+			const tool = heldPrompts.held().find((p) => p.id === id)?.tool;
+			const done = heldPrompts.allow(id);
+			if (done) streamDeck.logger.info(`approved ${tool} from the deck`);
+			return done;
+		},
+	});
+	#ticker = null;
+
+	/** The face, counting down while the key is held. */
+	face() {
+		return approveFace({ pending: pendingPrompt(), status: approvalStatus(), remaining: this.#hold.remaining(Date.now()) });
+	}
+
+	onKeyDown() {
+		this.#hold.press(shownPendingId, Date.now());
+		clearInterval(this.#ticker);
+		this.#ticker = setInterval(() => this.#tick(), HOLD_TICK_MS);
+		return this.draw();
+	}
+
+	onKeyUp() {
+		this.#hold.release();
+		this.#stopTicking();
+		return this.draw();
+	}
+
+	async #tick() {
+		const outcome = this.#hold.tick(Date.now());
+		if (this.#hold.remaining(Date.now()) === null) this.#stopTicking();
+		await this.draw().catch(() => {});
+		// A check for an approval, a warning for a hold whose prompt went away.
+		if (outcome) for (const action of this.actions) if (action.isKey()) await (outcome === "approved" ? action.showOk() : action.showAlert());
+	}
+
+	/** A key that leaves the deck mid-hold may never get its key-up, so the hold ends here. */
+	onWillDisappear(ev) {
+		this.#hold.release();
+		this.#stopTicking();
+		super.onWillDisappear(ev);
+	}
+
+	#stopTicking() {
+		clearInterval(this.#ticker);
+		this.#ticker = null;
 	}
 
 	onPropertyInspectorDidAppear() {
-		return sendApprovalStatus();
+		return refreshApprovalStatus();
 	}
 
 	/** The Property Inspector's Install and Remove buttons. */
@@ -366,7 +502,7 @@ class ApproveAction extends SingletonAction {
 			error = err?.message ?? String(err);
 			streamDeck.logger.warn(`approval hook: ${command} failed: ${error}`);
 		}
-		await sendApprovalStatus(error);
+		await refreshApprovalStatus(error);
 	}
 }
 
@@ -376,17 +512,13 @@ class ApproveAction extends SingletonAction {
  */
 async function sendApprovalStatus(error = null) {
 	if (streamDeck.ui.action?.manifestId !== approveAction.manifestId) return;
-	const hook = await hookSettings.status();
-	await streamDeck.ui.sendToPropertyInspector({
-		installed: hook.installed,
-		error: error ?? hook.error,
-		port: APPROVAL_PORT,
-		listening: listenerState.listening,
-		portFailure: listenerState.failure,
-	});
+	await streamDeck.ui.sendToPropertyInspector({ ...approvalStatus(), error, port: APPROVAL_PORT });
 }
 
-const approveAction = new ApproveAction();
+const pendingAction = new PendingAction("com.jamiebono.claude-deck.pending", () => pendingFace(heldPrompts.held(), sessions.slots));
+const approveAction = new ApproveAction("com.jamiebono.claude-deck.approve");
+const denyAction = new DenyAction("com.jamiebono.claude-deck.deny", () => denyFace({ pending: pendingPrompt() }));
+const approvalActions = [pendingAction, approveAction, denyAction];
 
 
 /**
@@ -491,5 +623,5 @@ function stopTimerIfHidden() {
 }
 
 for (const k of keys) streamDeck.actions.registerAction(k);
-streamDeck.actions.registerAction(approveAction);
+for (const a of approvalActions) streamDeck.actions.registerAction(a);
 streamDeck.connect();
