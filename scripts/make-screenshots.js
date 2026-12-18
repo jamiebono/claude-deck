@@ -37,8 +37,8 @@ const usageFace = (limit) => {
 };
 
 /** A Session Status key for one slot, from a sample SessionBoard slot view. */
-const sessionFace = (status, { used = 64_000, since = 3 * MINUTE, seen = false, project = "claude-deck", blink = false, need = null } = {}) =>
-	sessionStatusFace({ slot: 1, sessionId: "s", project, status, need, since: now - since, seen, context: { used, model: "m" } }, 1, now, { blink });
+const sessionFace = (status, { used = 64_000, since = 3 * MINUTE, seen = false, project = "claude-deck", title = "", blink = false, need = null } = {}) =>
+	sessionStatusFace({ slot: 1, sessionId: "s", project, title, status, need, since: now - since, seen, context: { used, model: "m" } }, 1, now, { blink });
 
 /** A Service Health key after one read of the status page, or before any. */
 const healthFace = (indicator, description) => {
@@ -49,7 +49,7 @@ const healthFace = (indicator, description) => {
 
 /** Sample held permission prompts, oldest first, and the slots their sessions hold. */
 const held = [
-	{ id: 1, sessionId: "s2", tool: "Bash", preview: "npm run pack && git push", arrivedAt: now, cwd: null, title: null },
+	{ id: 1, sessionId: "s2", tool: "Bash", preview: "npm run pack && git push", arrivedAt: now, cwd: null, title: "Ship the release" },
 	{ id: 2, sessionId: "s1", tool: "Write", preview: "src/index.js", arrivedAt: now, cwd: null, title: null },
 	{ id: 3, sessionId: "s1", tool: "Edit", preview: "README.md", arrivedAt: now, cwd: null, title: null },
 ];
@@ -75,10 +75,10 @@ const strips = {
 	],
 	"usage-left": [usageFace("fiveHour"), usageFace("weekly"), usageFace("fable")],
 	"session-status": [
-		sessionFace("working", { project: "api-server", used: 41_000 }),
-		sessionFace("needs-you", { project: "claude-deck", need: "permission-prompt", blink: true, since: 2 * MINUTE }),
-		sessionFace("needs-you", { project: "claude-deck", need: "permission-prompt", since: 2 * MINUTE }),
-		sessionFace("needs-you", { project: "web-app", need: "question", used: 88_000, since: MINUTE }),
+		sessionFace("working", { project: "api-server", title: "Rate limit the API", used: 41_000 }),
+		sessionFace("needs-you", { project: "claude-deck", title: "Ship the release", need: "permission-prompt", blink: true, since: 2 * MINUTE }),
+		sessionFace("needs-you", { project: "claude-deck", title: "Ship the release", need: "permission-prompt", since: 2 * MINUTE }),
+		sessionFace("needs-you", { project: "web-app", title: "Pick a chart library", need: "question", used: 88_000, since: MINUTE }),
 		sessionFace("done", { project: "docs-site", used: 128_000, since: 6 * MINUTE }),
 		sessionStatusFace(undefined, 5, now),
 		sessionHoldFace(6, 400, { undoing: false }),

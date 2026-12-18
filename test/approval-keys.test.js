@@ -38,7 +38,7 @@ test("Pending with nothing waiting shows a dimmed dash", () => {
 });
 
 test("Pending shows the oldest prompt: slot and folder, tool, and a preview", () => {
-	const face = read(pendingFace([prompt()], slots));
+	const face = read(pendingFace([prompt({ title: null })], slots));
 	assert.equal(face.title, "2 · claude-deck");
 	assert.equal(face.headline, "Bash");
 	assert.match(face.detail, /^mkdir build/);
@@ -53,9 +53,9 @@ test("Pending counts the other waiting prompts in a +N badge", () => {
 });
 
 test("Pending names the folder from the prompt when its session has no slot yet", () => {
-	const face = read(pendingFace([prompt({ sessionId: "s9" })], slots));
+	const face = read(pendingFace([prompt({ sessionId: "s9", title: null })], slots));
 	assert.equal(face.title, "claude-deck");
-	const unknown = read(pendingFace([prompt({ sessionId: "s9", cwd: null })], slots));
+	const unknown = read(pendingFace([prompt({ sessionId: "s9", cwd: null, title: null })], slots));
 	assert.equal(unknown.title, "PENDING");
 });
 
@@ -87,4 +87,29 @@ test("Approve warns when the port is taken", () => {
 	assert.equal(face.headline, "port?");
 	assert.equal(face.headlineColor, AMBER);
 	assert.match(face.detail, /47619/);
+});
+
+test("Pending names the session by its title after its slot, on up to two lines", () => {
+	const face = read(pendingFace([prompt({ title: "Approvals from the deck keys" })], slots));
+	assert.equal(face.labelLines.length, 2);
+	assert.equal(face.labelLines[0], "2 · Approvals");
+	assert.ok(face.labelLines[1].startsWith("from the deck") && face.labelLines[1].endsWith("…"), face.labelLines[1]);
+	assert.equal(face.labelSize, 14);
+	assert.equal(face.headline, "Bash");
+	assert.match(face.detail, /^mkdir build/);
+});
+
+test("Pending's Title size and Title lines shape the title, as on Session Context", () => {
+	const face = read(pendingFace([prompt({ title: "Approvals from the deck keys" })], slots, { titleSize: "small", titleLines: "1" }));
+	assert.equal(face.labelSize, 12);
+	assert.deepEqual(face.labelLines, ["2 · Approvals fr…"]);
+});
+
+test("Pending shows the title alone when its session has no slot yet", () => {
+	assert.deepEqual(read(pendingFace([prompt({ sessionId: "s9" })], slots)).labelLines, ["Approvals"]);
+});
+
+test("Pending falls back to the title its Session Status slot knows", () => {
+	const titled = [{ slot: 2, sessionId: "s2", project: "claude-deck", title: "From the transcript" }];
+	assert.deepEqual(read(pendingFace([prompt({ title: null })], titled)).labelLines, ["2 · From the", "transcript"]);
 });

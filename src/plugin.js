@@ -374,7 +374,7 @@ const sessionAction = new SessionStatusAction("com.jamiebono.claude-deck.session
 		sessions.slots.find((v) => v.slot === slot),
 		slot,
 		Date.now(),
-		{ blink: blinkOn },
+		{ blink: blinkOn, titleSize: settings.titleSize, titleLines: settings.titleLines },
 	);
 });
 
@@ -508,8 +508,36 @@ class ApprovalKey extends SingletonAction {
 	}
 }
 
-/** The Pending key: pressing it refreshes, like any stat key. */
+/**
+ * The Pending key: pressing it refreshes, like any stat key. Each key draws
+ * with its own Title settings.
+ */
 class PendingAction extends ApprovalKey {
+	/** Each visible key's settings, by action ID. */
+	#settings = new Map();
+
+	async draw() {
+		for (const action of this.actions) {
+			if (action.isKey()) await action.setImage(this.face(this.#settings.get(action.id) ?? {}));
+		}
+	}
+
+	async onWillAppear(ev) {
+		this.#settings.set(ev.action.id, ev.payload.settings ?? {});
+		await super.onWillAppear(ev);
+	}
+
+	/** Title settings changed in the Property Inspector: redraw now, not at the next prompt. */
+	async onDidReceiveSettings(ev) {
+		this.#settings.set(ev.action.id, ev.payload.settings ?? {});
+		await this.draw();
+	}
+
+	onWillDisappear(ev) {
+		this.#settings.delete(ev.action.id);
+		super.onWillDisappear(ev);
+	}
+
 	async onKeyDown() {
 		await Promise.all([refresh(), refreshApprovalStatus()]);
 	}
@@ -613,7 +641,7 @@ async function sendApprovalStatus(error = null) {
 	await streamDeck.ui.sendToPropertyInspector({ ...approvalStatus(), error, port: APPROVAL_PORT });
 }
 
-const pendingAction = new PendingAction("com.jamiebono.claude-deck.pending", () => pendingFace(heldPrompts.held(), sessions.slots));
+const pendingAction = new PendingAction("com.jamiebono.claude-deck.pending", (settings) => pendingFace(heldPrompts.held(), sessions.slots, settings));
 const approveAction = new ApproveAction("com.jamiebono.claude-deck.approve");
 const denyAction = new DenyAction("com.jamiebono.claude-deck.deny", () => denyFace({ pending: pendingPrompt() }));
 const approvalActions = [pendingAction, approveAction, denyAction];

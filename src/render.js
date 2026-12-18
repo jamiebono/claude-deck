@@ -71,16 +71,39 @@ export function card(label, value, detail, valueColor = "#FFFFFF") {
 	);
 }
 
+/** Characters of a project name that fit on a key's one normal-size top line. */
+export const PROJECT_CHARS = 13;
 /** The most lines a gauge's label can take: two, for a session title. */
 export const MAX_LABEL_LINES = 2;
 /** Size of a gauge's one-line label, in pixels. */
 const LABEL_PX = 16;
 
 /**
- * A gauge's label: one line at the usual size, or an array of up to two lines
+ * The Title size setting a key with a session title has: the title's text
+ * size in pixels, and how many characters of it fit on one line at that
+ * size. Medium is the default.
+ */
+const TITLE_SIZES = {
+	small: { px: 12, chars: 17 },
+	medium: { px: 14, chars: 16 },
+	large: { px: 16, chars: 14 },
+};
+
+/**
+ * A session title laid out by a key's Title size and Title lines settings
+ * ("1" for one line; two otherwise): `{ label, labelSize }`, ready for a
+ * gauge or labelLines.
+ */
+export function titleLabel(title, { titleSize, titleLines } = {}) {
+	const size = TITLE_SIZES[titleSize] ?? TITLE_SIZES.medium;
+	return { label: wrapLines(title, size.chars, titleLines === "1" ? 1 : MAX_LABEL_LINES), labelSize: size.px };
+}
+
+/**
+ * A key's label: one line at the usual size, or an array of up to two lines
  * at `size` pixels (a session title), stacked above the headline.
  */
-function labelLines(label, fill, size) {
+export function labelLines(label, fill, size = LABEL_PX) {
 	const lines = !Array.isArray(label)
 		? [text(72, 28, LABEL_PX, fill, label, 700)]
 		: label.length === 1

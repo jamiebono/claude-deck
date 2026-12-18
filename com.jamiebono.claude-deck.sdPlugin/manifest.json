@@ -67,8 +67,9 @@
     {
       "UUID": "com.jamiebono.claude-deck.pending",
       "Name": "Pending",
-      "Tooltip": "The oldest Claude Code permission prompt waiting for an answer: its session's slot and folder, the tool, and what it would run. A +N badge counts the others waiting. Needs the hook from the Approve key's settings.",
+      "Tooltip": "The oldest Claude Code permission prompt waiting for an answer: its session's slot and title (or folder), the tool, and what it would run. A +N badge counts the others waiting. Needs the hook from the Approve key's settings.",
       "Icon": "imgs/actions/pending",
+      "PropertyInspectorPath": "ui/pending.html",
       "Controllers": ["Keypad"],
       "SupportedInMultiActions": false,
       "States": [{ "Image": "imgs/actions/pending", "ShowTitle": false }]

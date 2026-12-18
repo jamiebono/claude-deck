@@ -1,7 +1,7 @@
 // The faces of the Pending, Approve and Deny keys, which answer held
 // permission prompts from the deck (ADR 0007). Pure: the held prompts, the
 // Session Status slots and the hook's status go in; SVG key faces come out.
-import { AMBER, DIM, GREEN, ORANGE, RED, card, clip, key, text } from "./render.js";
+import { AMBER, DIM, GREEN, ORANGE, RED, card, clip, key, labelLines, text, titleLabel } from "./render.js";
 import { APPROVAL_PORT } from "./hook-settings.js";
 import { HOLD_MS, formatCountdown } from "./key-hold.js";
 
@@ -18,20 +18,29 @@ const folderName = (cwd) => (cwd ? cwd.split(/[\\/]/).filter(Boolean).pop() ?? "
 /**
  * The Pending key: the oldest held permission prompt, from `held` (oldest
  * first, as ApprovalQueue.held() gives it). Its top line is the session's
- * slot from `slots` (the Session Status board's) and its folder; a `+N`
- * badge counts the other prompts waiting.
+ * slot from `slots` (the Session Status board's) and its session title,
+ * shaped by the key's Title settings as on Session Context, or its folder
+ * when it has no title; a `+N` badge counts the other prompts waiting.
  */
-export function pendingFace(held, slots) {
+export function pendingFace(held, slots, { titleSize, titleLines } = {}) {
 	const [oldest] = held;
 	if (!oldest) return card("PENDING", "—", "nothing waiting", DIM);
 	const slot = slots.find((s) => s.sessionId === oldest.sessionId);
 	const folder = slot?.project || folderName(oldest.cwd);
-	const label = slot && folder ? `${slot.slot} · ${folder}` : folder || "PENDING";
+	// The live session list's title, else the one the slot has from the transcripts.
+	const sessionTitle = oldest.title || slot?.title || "";
+	const name = sessionTitle || folder;
+	const label = slot && name ? `${slot.slot} · ${name}` : name || "PENDING";
+	let top = text(72, 28, 15, ORANGE, clip(label, LABEL_CHARS), 700);
+	if (sessionTitle) {
+		const title = titleLabel(label, { titleSize, titleLines });
+		top = labelLines(title.label, ORANGE, title.labelSize);
+	}
 	const tool = clip(oldest.tool || "tool", TOOL_CHARS);
 	const size = tool.length > 7 ? 28 : tool.length > 5 ? 34 : 40;
 	const others = held.length - 1;
 	return key(
-		text(72, 28, 15, ORANGE, clip(label, LABEL_CHARS), 700) +
+		top +
 			text(72, 82, size, "#FFFFFF", tool, 700) +
 			text(72, 122, 15, DIM, clip(oldest.preview || "", PREVIEW_CHARS)) +
 			(others > 0 ? `<g class="badge">${text(124, 54, 16, AMBER, `+${others}`, 700)}</g>` : ""),

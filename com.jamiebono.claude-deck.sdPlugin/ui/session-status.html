@@ -49,6 +49,24 @@
 	<p>Each live session takes the lowest free slot and keeps it until it ends. Give each key its own slot.</p>
 
 	<div class="row">
+		<label for="titleSize">Title size</label>
+		<select id="titleSize">
+			<option value="small">Small</option>
+			<option value="medium">Medium</option>
+			<option value="large">Large</option>
+		</select>
+	</div>
+
+	<div class="row">
+		<label for="titleLines">Title lines</label>
+		<select id="titleLines">
+			<option value="2">Two lines</option>
+			<option value="1">One line</option>
+		</select>
+	</div>
+	<p>The session's title at the top of the key, or its folder when it has none. Larger text fits fewer characters, and a title too long for its lines ends with …</p>
+
+	<div class="row">
 		<label for="hideIdleAfter">Hide idle sessions</label>
 		<select id="hideIdleAfter">
 			<option value="never">Never</option>
@@ -75,6 +93,16 @@
 				settings.slot = Number(slot.value);
 				socket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: settings }));
 			});
+			const titleSize = document.getElementById("titleSize");
+			titleSize.value = ["small", "large"].includes(settings.titleSize) ? settings.titleSize : "medium";
+			const titleLines = document.getElementById("titleLines");
+			titleLines.value = settings.titleLines === "1" ? "1" : "2";
+			for (const select of [titleSize, titleLines]) {
+				select.addEventListener("change", () => {
+					settings[select.id] = select.value;
+					socket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: settings }));
+				});
+			}
 
 			// Hide idle sessions is one setting for the whole plugin, so it lives in the global settings.
 			let globals = {};

@@ -7,8 +7,8 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 
 /** One interactive session as `claude agents --json` lists it. */
-function agent(session, status = "busy", { startedAt = t0, waitingFor } = {}) {
-	return { sessionId: session, cwd: `C:\\work\\${session}-project`, startedAt, status, ...(waitingFor && { waitingFor }) };
+function agent(session, status = "busy", { startedAt = t0, waitingFor, title } = {}) {
+	return { sessionId: session, cwd: `C:\\work\\${session}-project`, startedAt, status, ...(waitingFor && { waitingFor }), ...(title && { title }) };
 }
 
 /** The slot views in a snapshot, keyed by slot number. */
@@ -110,6 +110,27 @@ test("transcripts give each live session its context, and never add a session", 
 	]);
 	assert.deepEqual(ids(board), { 1: "a" });
 	assert.deepEqual(slots(board)[1].context, { used: 50_000, model: "m" });
+});
+
+test("the live session list names each session, and a /rename shows at the next read", () => {
+	const board = new SessionBoard();
+	board.track([agent("a", "busy", { title: "First name" })], t0);
+	assert.equal(slots(board)[1].title, "First name");
+	// The list's name wins over the transcripts'.
+	board.observe([{ sessionId: "a", project: "alpha", title: "Older transcript title", context: null }]);
+	assert.equal(slots(board)[1].title, "First name");
+	board.track([agent("a", "busy", { title: "Renamed" })], t0);
+	assert.equal(slots(board)[1].title, "Renamed");
+});
+
+test("transcripts give each live session its session title, which a refresh without one keeps", () => {
+	const board = new SessionBoard();
+	board.track([agent("a")], t0);
+	assert.equal(slots(board)[1].title, "");
+	board.observe([{ sessionId: "a", project: "alpha", title: "Fix the parser", context: { used: 1_000, model: "m" } }]);
+	assert.equal(slots(board)[1].title, "Fix the parser");
+	board.observe([{ sessionId: "a", project: "alpha", title: "", context: { used: 2_000, model: "m" } }]);
+	assert.equal(slots(board)[1].title, "Fix the parser");
 });
 
 test("needs you says whether it is a permission prompt or a question, from waitingFor", () => {

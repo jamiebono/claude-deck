@@ -10,8 +10,8 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Session Context** | How much of the smart zone the most recently active session, or the one on a Session Status slot you pick, has left (e.g. `38k left`, or `+22k` once past it), with its session title (or project folder), tokens used out of the context window, and a bar |
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains, a tick marking pace, and the time the limit resets |
-| **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar. Hold a key to hide a session you're finished with |
-| **Pending** | The oldest permission prompt waiting for an answer: session slot and folder, tool, and what it would run, with `+N` when more are waiting. See [Approvals](#approvals) |
+| **Session Status** | One running Claude Code session per key, by its session title: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar. Hold a key to hide a session you're finished with |
+| **Pending** | The oldest permission prompt waiting for an answer: session slot and title (or folder), tool, and what it would run, with `+N` when more are waiting. See [Approvals](#approvals) |
 | **Approve** | Hold for a second to approve the pending prompt once. Its settings install the hook that lets the deck answer permission prompts |
 | **Deny** | Tap to deny the pending prompt; Claude carries on |
 | **Service Health** | Whether Anthropic's status page reports an incident on Claude: `OK`, or how serious the incident is, with its description |
@@ -110,7 +110,7 @@ That last one happens to a healthy setup. Claude Code now and then returns its r
 
 ## Session Status
 
-![Session Status keys: working, a permission prompt (approve?) in its lit and unlit blink frames, a question, done, an empty slot, and a key held to hide its session](docs/images/session-status.png)
+![Session Status keys: working, a permission prompt (approve?) in its lit and unlit blink frames, a question, done, an empty slot, and a key held to hide its session, each session with its title on top, one with no title showing its project](docs/images/session-status.png)
 
 Each Session Status key shows one running Claude Code session, so you can run several side by side and see which one needs you. It has been tried with sessions in a terminal and in the Claude desktop app's Code tab. Chats in the Claude desktop app aren't shown.
 
@@ -123,7 +123,7 @@ Each Session Status key shows one running Claude Code session, so you can run se
 | `done` (green) | The turn finished; the session is waiting for your next prompt |
 | `—` / `no session` | No running session holds this key's slot |
 
-The top line is the session's project folder. The bar and its colours are the session's own [smart zone](#session-context). The bottom line is the context used and, once the session has stopped, how long it has waited (`64k · 2m`).
+The top lines show the session's **session title**, the same name Claude Code shows for it in its list of sessions (the one from `/rename`, or else the one it generated), so a `/rename` shows within 2 seconds. Until Claude Code has named the session, the key shows the title from its transcript, and failing that its project folder on one line. Like Session Context, each key has **Title size** (Small, Medium (default) or Large) and **Title lines** (Two lines (default) or One line) settings; a title too long for its lines ends with `…`. The bar and its colours are the session's own [smart zone](#session-context). The bottom line is the context used and, once the session has stopped, how long it has waited (`64k · 2m`).
 
 **Slots.** Each key has a **Slot** setting, 1 to 15. A running session takes the lowest free slot when it starts and keeps it until it ends, so keys don't swap sessions while you look at them. When a session ends, its key empties and the next session to start takes it. A key you drag onto the deck takes the lowest slot no other Session Status key shows, so three keys become slots 1, 2 and 3. If more sessions run than you have keys, the extra ones wait for a free slot, oldest first.
 
@@ -142,13 +142,15 @@ A hidden session frees its slot at once, for a session waiting for one. It comes
 
 Three keys answer Claude Code's permission prompts from the deck ([ADR 0007](docs/adr/0007-approvals-come-from-a-permission-request-hook.md)). They need a hook in Claude Code's settings, which the Approve key's settings install.
 
-![Approval keys: Pending showing a Bash prompt from slot 2 with two more waiting, Approve lit and counting down, Deny lit, then Pending with nothing waiting, and Approve warning that the hook isn't installed](docs/images/approvals.png)
+![Approval keys: Pending showing a Bash prompt from slot 2's session "Ship the release" with two more waiting, Approve lit and counting down, Deny lit, then Pending with nothing waiting, and Approve warning that the hook isn't installed](docs/images/approvals.png)
 
 | Key | Shows | Press |
 | --- | --- | --- |
-| **Pending** | The **pending prompt**, the oldest held one: its session's slot and folder on top (`2 · claude-deck`), the tool as the headline, and what it would run or touch below. `+N` counts the others waiting. `—` when nothing is waiting | Refreshes the keys |
+| **Pending** | The **pending prompt**, the oldest held one: its session's slot and session title on top (`2 · Fix the parser`), or its folder when the session has no title yet (`2 · claude-deck`), the tool as the headline, and what it would run or touch below. `+N` counts the others waiting. `—` when nothing is waiting | Refreshes the keys |
 | **Approve** | `approve` in green while a prompt is pending, dimmed otherwise | Hold for one second. The face counts down; letting go early cancels. It approves, once, the prompt Pending showed when you pressed, and the key shows a check. If that prompt goes away during the hold, for example because you answered it in the app, the countdown stops, the key shows a warning, and nothing is sent |
 | **Deny** | `deny` in red while a prompt is pending, dimmed otherwise | A tap denies the pending prompt |
+
+The Pending key has the same **Title size** and **Title lines** settings as [Session Context](#session-context); the slot number counts toward the title's characters.
 
 The Approve key warns instead: `no hook` when the hook isn't in `settings.json`, and `port?` when another program holds the port. Pending and Deny need the Approve key's hook too, but not the Approve key itself on the deck.
 

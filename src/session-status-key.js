@@ -1,5 +1,5 @@
 // The Session Status key: draws one slot of the SessionBoard snapshot.
-import { AMBER, DIM, GREEN, RED, card, clip, formatDuration, formatTokens, gauge } from "./render.js";
+import { AMBER, DIM, GREEN, PROJECT_CHARS, RED, card, clip, formatDuration, formatTokens, gauge, titleLabel } from "./render.js";
 import { SMART_ZONE, SMART_ZONE_WARNING } from "./context-key.js";
 import { formatCountdown } from "./key-hold.js";
 
@@ -22,8 +22,9 @@ const NEED_HEADLINES = {
  * The face for `view`, one slot from SessionBoard's snapshot, or undefined
  * when slot number `slot` holds no session. A Needs you session not yet
  * pressed blinks: with `blink` set, this is its lit frame, solid red.
+ * `titleSize` and `titleLines` are the key's Title settings, as on Session Context.
  */
-export function sessionStatusFace(view, slot, now, { blink = false } = {}) {
+export function sessionStatusFace(view, slot, now, { blink = false, titleSize, titleLines } = {}) {
 	if (!view) return card(`SLOT ${slot}`, "—", "no session", DIM);
 	const [plain, color] = HEADLINES[view.status];
 	const headline = (view.status === "needs-you" && NEED_HEADLINES[view.need]) || plain;
@@ -32,8 +33,13 @@ export function sessionStatusFace(view, slot, now, { blink = false } = {}) {
 	// Once it stops, how long it has waited for you.
 	const extra = view.status !== "working" ? formatDuration(now - view.since) : null;
 	const lit = blink && view.status === "needs-you" && !view.seen;
+	// The session title, so you can tell which session this is; else its project.
+	const { label, labelSize } = view.title
+		? titleLabel(view.title, { titleSize, titleLines })
+		: { label: clip(view.project || `SLOT ${slot}`, PROJECT_CHARS), labelSize: undefined };
 	return gauge({
-		label: clip(view.project || `SLOT ${slot}`, 13),
+		label,
+		labelSize,
 		headline,
 		// Pressing dims Done; Needs you stays red, it just stops blinking.
 		headlineColor: lit ? "#FFFFFF" : view.seen && view.status === "done" ? DIM : color,
