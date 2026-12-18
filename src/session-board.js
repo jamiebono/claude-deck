@@ -82,6 +82,8 @@ export class SessionBoard {
 				}
 				if (ALERTING.has(status)) this.#alerting.add(s.sessionId);
 			}
+			// The list names the session with its session title; a /rename shows at the next read.
+			s.listTitle = a.title ?? "";
 			// The kind can change while the session stays Needs you: that only
 			// redraws the key, it isn't a new status.
 			s.need = s.status === "needs-you" ? (NEED_OF[a.waitingFor] ?? null) : null;
@@ -128,13 +130,17 @@ export class SessionBoard {
 	}
 
 	/**
-	 * Takes per-session transcript context: `[{ sessionId, context }]`. It only
-	 * fills in live sessions; transcripts never make a session live.
+	 * Takes per-session transcript context and session titles:
+	 * `[{ sessionId, title, context }]`. It only fills in live sessions;
+	 * transcripts never make a session live. Their title stands in only while
+	 * the list of live sessions gives none; a session keeps its last one.
 	 */
 	observe(sessions) {
 		for (const o of sessions) {
 			const s = this.#sessions.get(o.sessionId);
-			if (s) s.context = o.context;
+			if (!s) continue;
+			s.context = o.context;
+			if (o.title) s.transcriptTitle = o.title;
 		}
 	}
 
@@ -154,10 +160,11 @@ export class SessionBoard {
 	snapshot(now) {
 		const slots = [...this.#sessions.values()]
 			.filter((s) => s.slot !== null)
-			.map(({ slot, sessionId, project, status, need, since, seen, context }) => ({
+			.map(({ slot, sessionId, project, listTitle, transcriptTitle, status, need, since, seen, context }) => ({
 				slot,
 				sessionId,
 				project,
+				title: listTitle || transcriptTitle,
 				status,
 				need,
 				since,
@@ -174,6 +181,8 @@ export class SessionBoard {
 		const s = {
 			sessionId: id,
 			project,
+			listTitle: "",
+			transcriptTitle: "",
 			status,
 			need: null,
 			since: now,

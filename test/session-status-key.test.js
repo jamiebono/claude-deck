@@ -94,3 +94,27 @@ test("a held key counts down to hiding its session, or on an empty slot to bring
 	const undo = read(sessionHoldFace(5, 200, { undoing: true }));
 	assert.deepEqual([undo.headline, undo.detail], ["0.2", "hold to undo"]);
 });
+
+test("a session with a title shows it in place of the project, on up to two lines", () => {
+	const face = read(sessionStatusFace(slot({ title: "Approvals from the deck keys" }), 1, now));
+	assert.deepEqual(face.labelLines, ["Approvals from", "the deck keys"]);
+	assert.equal(face.labelSize, 14);
+	assert.equal(face.headline, "working");
+});
+
+test("Title size and Title lines shape the title, as on Session Context", () => {
+	const face = read(sessionStatusFace(slot({ title: "Approvals from the deck keys" }), 1, now, { titleSize: "large", titleLines: "1" }));
+	assert.equal(face.labelSize, 16);
+	assert.equal(face.labelLines.length, 1);
+	assert.ok(face.labelLines[0].endsWith("…"), face.labelLines[0]);
+});
+
+test("a session without a title still shows its project", () => {
+	assert.equal(read(sessionStatusFace(slot({ title: "" }), 1, now)).title, "claude-deck");
+});
+
+test("the lit Needs you frame draws the title in white too", () => {
+	const face = read(sessionStatusFace(slot({ title: "Fix it", status: "needs-you" }), 1, now, { blink: true }));
+	assert.equal(face.background, RED);
+	assert.deepEqual(face.labelLines, ["Fix it"]);
+});

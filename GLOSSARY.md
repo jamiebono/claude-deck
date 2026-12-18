@@ -41,7 +41,7 @@ A live session taken off the Session Status keys, by a long press or because it 
 _Avoid_: Dismissed, closed, archived session
 
 **Session title**:
-The name Claude Code gives a session: the one set with `/rename`, or else the one Claude Code generates. Titles are not unique; two sessions can share one.
+The name Claude Code gives a session: the one set with `/rename`, or else the one Claude Code generates. Titles are not unique; two sessions can share one. Claude Code's list of live sessions shows the same title.
 _Avoid_: Session name, label
 
 **Usage limit**:
