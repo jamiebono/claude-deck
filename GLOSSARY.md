@@ -16,6 +16,14 @@ A session that has started and not yet ended. A session waiting for your next pr
 What a live session is doing right now, from your point of view: **Working** (in the middle of a turn), **Needs you** (blocked mid-turn on a permission prompt or a question), or **Done** (the turn finished; waiting for your next prompt). A Done session you have pressed is **seen**.
 _Avoid_: State, activity, busy/idle
 
+**Permission prompt**:
+One kind of Needs you: the session asks whether it may use a tool, and waits for allow or deny. Sandbox and worker requests count as permission prompts.
+_Avoid_: Approval, permission request, dialog
+
+**Question**:
+The other kind of Needs you: the session waits for an answer that isn't allow or deny, such as a multiple-choice question or an open dialog.
+_Avoid_: Input needed, prompt
+
 **Slot**:
 A numbered position on the deck that holds one live session from the moment the session first appears until it ends. A new session takes the lowest free slot; a session never changes slots. When every slot is taken, a new session waits, and the oldest waiting session takes the next slot to come free.
 _Avoid_: Lane, channel, position
@@ -46,6 +54,10 @@ _Avoid_: Block, billing period
 **Usage left**:
 The share of a usage limit not yet used in its current usage window, as a percentage. 100% is a fresh usage window; 0% means the limit has been reached.
 _Avoid_: Usage remaining, headroom, budget
+
+**Pace**:
+The share of a usage window that has already passed, as a percentage. You are **on pace** while usage left is at least the share of the window still to come (100% minus pace), and **ahead of pace** when you have used more than that.
+_Avoid_: Burn rate, elapsed, schedule
 
 **Context window**:
 The most tokens a session's model can hold at once (200k or 1M).
