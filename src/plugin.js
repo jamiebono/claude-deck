@@ -190,7 +190,7 @@ async function pollAgents() {
 		const readAt = Date.now();
 		const agents = parseAgents(await listAgents());
 		board.track(agents, readAt);
-		approvals.track(agents, readAt);
+		heldPrompts.track(agents, readAt);
 		if (latest) board.observe(latest.sessions);
 		await drawSessions();
 		logAgentsFailure(null);
@@ -291,12 +291,12 @@ async function drawSessions() {
 	}
 }
 
-/** The permission prompts the hook has sent and the deck hasn't answered (ADR 0007). */
-const approvals = new ApprovalQueue();
-const listener = new ApprovalListener({ queue: approvals });
+/** The held permission prompts: those the hook has sent and the deck hasn't answered (ADR 0007). */
+const heldPrompts = new ApprovalQueue();
+const listener = new ApprovalListener({ queue: heldPrompts });
 const hookSettings = new HookSettings();
 /** How the listener's last start went: `{ listening, failure }`. */
-let listening = { listening: false, failure: null };
+let listenerState = { listening: false, failure: null };
 /** Starts and stops run one after another, so a quick hide and show can't race. */
 let listenerTurn = Promise.resolve();
 
@@ -323,11 +323,11 @@ class ApproveAction extends SingletonAction {
 	async onWillAppear() {
 		startAgentsPolling();
 		await onListenerTurn(async () => {
-			const was = listening.failure;
-			listening = await listener.start();
-			if (listening.failure !== was) {
+			const was = listenerState.failure;
+			listenerState = await listener.start();
+			if (listenerState.failure !== was) {
 				streamDeck.logger.info(
-					listening.failure ? `approval listener failed: ${listening.failure}` : `approval listener on port ${APPROVAL_PORT}`,
+					listenerState.failure ? `approval listener failed: ${listenerState.failure}` : `approval listener on port ${APPROVAL_PORT}`,
 				);
 			}
 		});
@@ -342,7 +342,7 @@ class ApproveAction extends SingletonAction {
 			onListenerTurn(async () => {
 				if (this.visible) return;
 				await listener.stop();
-				listening = { listening: false, failure: null };
+				listenerState = { listening: false, failure: null };
 			});
 		}, 0);
 	}
@@ -378,8 +378,8 @@ async function sendApprovalStatus(error = null) {
 		installed: hook.installed,
 		error: error ?? hook.error,
 		port: APPROVAL_PORT,
-		listening: listening.listening,
-		portFailure: listening.failure,
+		listening: listenerState.listening,
+		portFailure: listenerState.failure,
 	});
 }
 

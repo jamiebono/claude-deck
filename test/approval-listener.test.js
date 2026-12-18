@@ -17,8 +17,8 @@ async function started() {
 
 /** Resolves once the queue holds `n` permission prompts. */
 async function held(queue, n = 1) {
-	while (queue.pending().length < n) await new Promise((r) => setTimeout(r, 5));
-	return queue.pending();
+	while (queue.held().length < n) await new Promise((r) => setTimeout(r, 5));
+	return queue.held();
 }
 
 test("a posted permission prompt is held until the deck answers, and the answer is the hook's reply", async () => {
@@ -45,7 +45,7 @@ test("a body that isn't JSON gets no decision rather than an error", async () =>
 	const res = await fetch(url, { method: "POST", body: "not json" });
 	assert.equal(res.status, 200);
 	assert.deepEqual(await res.json(), {});
-	assert.deepEqual(queue.pending(), []);
+	assert.deepEqual(queue.held(), []);
 	await listener.stop();
 });
 
@@ -63,7 +63,7 @@ test("a request that closes before it's answered leaves the queue", async () => 
 	req.end(body());
 	await held(queue);
 	req.destroy();
-	while (queue.pending().length > 0) await new Promise((r) => setTimeout(r, 5));
+	while (queue.held().length > 0) await new Promise((r) => setTimeout(r, 5));
 	await listener.stop();
 });
 

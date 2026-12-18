@@ -15,9 +15,12 @@ import { HOOK_URL } from "../src/hook-settings.js";
 import { listAgents } from "../src/claude.js";
 import { parseAgents } from "../src/agents.js";
 
+/** How often the live sessions are read: as often as the plugin reads them. */
+const AGENTS_POLL_MS = 2_000;
+
 const time = (ms) => new Date(ms).toLocaleTimeString();
 const show = () => {
-	const held = queue.pending();
+	const held = queue.held();
 	if (held.length === 0) return console.log("  (nothing held)");
 	for (const p of held) console.log(`  #${p.id} ${time(p.arrivedAt)} ${p.sessionId.slice(0, 8)} ${p.tool}: ${p.preview}`);
 };
@@ -25,7 +28,7 @@ const show = () => {
 let count = 0;
 const queue = new ApprovalQueue({
 	onChange: () => {
-		const now = queue.pending().length;
+		const now = queue.held().length;
 		if (now !== count) console.log(`held: ${now}`);
 		count = now;
 	},
@@ -47,13 +50,13 @@ let polling = true;
 		} catch (err) {
 			console.error(`listing sessions failed: ${err?.code ?? err?.message}`);
 		}
-		await new Promise((r) => setTimeout(r, 2000));
+		await new Promise((r) => setTimeout(r, AGENTS_POLL_MS));
 	}
 })();
 
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
-	const oldest = queue.pending()[0];
+	const oldest = queue.held()[0];
 	const key = line.trim().toLowerCase();
 	if (key === "a" || key === "d") {
 		if (!oldest) return console.log("  nothing to answer");

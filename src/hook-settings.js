@@ -47,10 +47,9 @@ export class HookSettings {
 		const settings = text === null ? {} : parse(text);
 		if (hasEntry(settings)) return;
 		settings.hooks ??= {};
+		if (!isObject(settings.hooks)) throw new Error(LAYOUT_ERROR);
 		settings.hooks.PermissionRequest ??= [];
-		if (!isObject(settings.hooks) || !Array.isArray(settings.hooks.PermissionRequest)) {
-			throw new Error("settings.json's hooks aren't laid out as Claude Code expects, so it was left untouched.");
-		}
+		if (!Array.isArray(settings.hooks.PermissionRequest)) throw new Error(LAYOUT_ERROR);
 		settings.hooks.PermissionRequest.push(entry());
 		if (text !== null) await writeFile(`${this.#path}${BACKUP_SUFFIX}`, text);
 		await mkdir(dirname(this.#path), { recursive: true });
@@ -102,6 +101,9 @@ export class HookSettings {
 		return writeFile(this.#path, `${JSON.stringify(settings, null, 2)}\n`);
 	}
 }
+
+/** Why Install refused a settings.json whose hooks it can't add to. */
+const LAYOUT_ERROR = "settings.json's hooks aren't laid out as Claude Code expects, so it was left untouched.";
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 

@@ -131,3 +131,10 @@ test("the settings file is in $CLAUDE_CONFIG_DIR when it's set, else in ~/.claud
 	assert.equal(userSettingsPath({ CLAUDE_CONFIG_DIR: join("x", "cfg") }), join("x", "cfg", "settings.json"));
 	assert.equal(userSettingsPath({}), join(homedir(), ".claude", "settings.json"));
 });
+
+test("a hooks value that isn't an object is left untouched, with an error a person can act on", async () => {
+	const f = await settingsFile({ hooks: "none" });
+	await assert.rejects(f.settings.install(), /left untouched/);
+	assert.deepEqual(await f.read(), { hooks: "none" });
+	await rm(f.dir, { recursive: true });
+});

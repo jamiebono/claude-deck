@@ -26,7 +26,7 @@ export const PROMPT_SETTLE_MS = 5 * 1000;
 const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
 
 /** No decision: the app's own prompt carries on as if the hook weren't there. */
-const NO_DECISION = {};
+export const NO_DECISION = Object.freeze({});
 
 /** The hook's reply for each decision the deck can make. Deny doesn't interrupt Claude. */
 const DECISION = {
@@ -55,7 +55,7 @@ export class ApprovalQueue {
 	/** Held permission prompts by ID. */
 	#held = new Map();
 	#nextId = 1;
-	#listening = false;
+	#open = false;
 	#onChange;
 
 	constructor({ onChange = () => {} } = {}) {
@@ -64,12 +64,12 @@ export class ApprovalQueue {
 
 	/** Starts holding permission prompts. */
 	open() {
-		this.#listening = true;
+		this.#open = true;
 	}
 
 	/** Stops holding permission prompts, and drops every held one. */
 	close() {
-		this.#listening = false;
+		this.#open = false;
 		for (const id of [...this.#held.keys()]) this.drop(id);
 	}
 
@@ -80,7 +80,7 @@ export class ApprovalQueue {
 	 * queue that isn't open.
 	 */
 	receive(body, reply, now) {
-		if (!this.#listening || QUESTION_TOOLS.has(body?.tool_name)) {
+		if (!this.#open || QUESTION_TOOLS.has(body?.tool_name)) {
 			reply(NO_DECISION);
 			return null;
 		}
@@ -92,6 +92,8 @@ export class ApprovalQueue {
 			preview: previewOf(body?.tool_input),
 			arrivedAt: now,
 			seenWaiting: false,
+			cwd: null,
+			title: null,
 			reply,
 		});
 		this.#onChange();
@@ -119,12 +121,19 @@ export class ApprovalQueue {
 	 * prompt whose session has left the list or is no longer waiting on a
 	 * permission prompt: the user answered it in the app. A prompt that
 	 * arrived within PROMPT_SETTLE_MS of the read is kept unless the list had
-	 * already shown its session waiting.
+	 * already shown its session waiting. A held prompt whose session is listed
+	 * takes its folder and title from the list: the hook's session_id is the
+	 * list's sessionId.
 	 */
 	track(agents, readAt) {
-		const waiting = new Set(agents.filter(waitsOnPermissionPrompt).map((a) => a.sessionId));
+		const listed = new Map(agents.map((a) => [a.sessionId, a]));
 		for (const held of [...this.#held.values()]) {
-			if (waiting.has(held.sessionId)) held.seenWaiting = true;
+			const session = listed.get(held.sessionId);
+			if (session) {
+				held.cwd = session.cwd;
+				held.title = session.title;
+			}
+			if (waitsOnPermissionPrompt(session)) held.seenWaiting = true;
 			else if (held.seenWaiting || held.arrivedAt <= readAt - PROMPT_SETTLE_MS) this.drop(held.id);
 		}
 	}
@@ -134,11 +143,16 @@ export class ApprovalQueue {
 		for (const held of [...this.#held.values()]) if (now - held.arrivedAt >= HOLD_MS) this.drop(held.id);
 	}
 
-	/** The held permission prompts, oldest first: `[{ id, sessionId, tool, preview, arrivedAt }]`. */
-	pending() {
+	/**
+	 * The held permission prompts, oldest first:
+	 * `[{ id, sessionId, tool, preview, arrivedAt, cwd, title }]`. `cwd` and
+	 * `title` are null until the list of live sessions has shown the session;
+	 * its slot is the Session Status board's, by the same session ID.
+	 */
+	held() {
 		return [...this.#held.values()]
 			.sort((a, b) => a.arrivedAt - b.arrivedAt || a.id - b.id)
-			.map(({ id, sessionId, tool, preview, arrivedAt }) => ({ id, sessionId, tool, preview, arrivedAt }));
+			.map(({ id, sessionId, tool, preview, arrivedAt, cwd, title }) => ({ id, sessionId, tool, preview, arrivedAt, cwd, title }));
 	}
 
 	#answer(id, body) {

@@ -14,9 +14,9 @@ A spike showed that the app keeps showing its own prompt while the hook waits, a
 
 ## Consequences
 
-- The hook answers immediately with no decision when the plugin isn't listening (no Approve key visible) and for questions such as AskUserQuestion and ExitPlanMode. The app's prompt then works as if the hook weren't there.
+- The hook answers immediately with no decision for questions such as AskUserQuestion and ExitPlanMode. When the plugin isn't listening (no Approve key visible), nothing holds the port, so the hook's request fails at once. Either way, the app's prompt then works as if the hook weren't there.
 - When Stream Deck isn't running, the hook's request fails. ADR 0005 found that a failed http hook doesn't block the session, but leaves a `hook_non_blocking_error` in the transcript.
-- A fixed port can be taken by another program. As in ADR 0005, the plugin reports that on the key rather than picking another port, because the port is written into `settings.json`.
+- A fixed port can be taken by another program. As in ADR 0005, the plugin reports that, in the Approve key's settings and later on the key itself, rather than picking another port, because the port is written into `settings.json`.
 - The port is 47619. It sits below the range the OS hands out for outgoing connections (49152 and up on Windows), so a passing connection can't take it.
 - `claude agents --json` is polled, so the first read after a prompt arrives may not show its session waiting yet. The plugin drops a held permission prompt once its session has been seen waiting and then stops. A prompt that was never seen waiting is dropped only once it is 5 seconds old.
 - The deck offers only Approve once and Deny. It never writes an "always allow" rule.

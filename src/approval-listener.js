@@ -3,6 +3,7 @@
 // never sends anything anywhere else.
 import http from "node:http";
 import { APPROVAL_PORT } from "./hook-settings.js";
+import { NO_DECISION } from "./approval-queue.js";
 
 /** The only address the listener binds: nothing off this machine can reach it. */
 const LOOPBACK = "127.0.0.1";
@@ -15,9 +16,6 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 /** How often held permission prompts are checked against HOLD_MS. */
 const EXPIRY_CHECK_MS = 1000;
-
-/** No decision, for a request the queue never sees. */
-const NO_DECISION = "{}";
 
 export class ApprovalListener {
 	#queue;
@@ -99,7 +97,7 @@ export class ApprovalListener {
 				if (size > MAX_BODY_BYTES) throw new Error("too large");
 				body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
 			} catch {
-				send(res, NO_DECISION);
+				send(res, JSON.stringify(NO_DECISION));
 				return;
 			}
 			const id = this.#queue.receive(body, (reply) => send(res, JSON.stringify(reply)), this.#now());

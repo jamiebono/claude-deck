@@ -13,7 +13,7 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar |
 | **Approve** | Installs the hook that lets the deck answer permission prompts, and listens for it while it's on the deck. See [Approvals](#approvals) |
 
-The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status).
+The keys refresh every 15 seconds, and pressing any key but Approve refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status). While an Approve key is on the deck, the plugin also does that check, for [Approvals](#approvals).
 
 ## Install
 
@@ -120,7 +120,7 @@ The top line is the session's project folder. The bar and its colours are the se
 
 The Approve key is the start of answering Claude Code's permission prompts from the deck ([ADR 0007](docs/adr/0007-approvals-come-from-a-permission-request-hook.md)). For now it sets up the hook and the listener behind it. The keys that show a waiting prompt and approve or deny it come next.
 
-**What gets added to `settings.json`.** Open the Approve key's settings and press **Install**. The plugin copies your Claude Code user settings file (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`) to `settings.json.claude-deck.bak` next to it, then adds this one entry under `hooks`:
+**What gets added to `settings.json`.** Open the Approve key's settings and press **Install**. The plugin copies your Claude Code user settings file (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`) to `settings.json.claude-deck.bak` next to it, then adds this one entry under `hooks`. If there's no settings file yet, it creates one, and there's nothing to back up:
 
 ```json
 "PermissionRequest": [
@@ -136,13 +136,13 @@ Nothing else in the file changes, although the file is written back with two-spa
 
 **What it does with a permission prompt.** Claude Code still shows its own prompt, and whichever answers first, you in the app or the deck, wins. The plugin holds each permission prompt, oldest first, until one of these happens:
 
-- the deck approves it once or denies it. A deny tells Claude `Denied from Stream Deck` and lets it carry on. The deck never writes an "always allow" rule.
-- you answer it in the app. The plugin notices within a few seconds, from `claude agents --json`, when the session stops waiting on a permission prompt.
+- the deck approves it once or denies it. A deny tells Claude `Denied from Stream Deck` and lets it carry on. The deck never writes an "always allow" rule. No key does this yet. Until the Approve and Deny keys arrive, only the test harness under [Develop](#develop) can answer.
+- you answer it in the app. The plugin notices from `claude agents --json`, read every 2 seconds, when the session stops waiting on a permission prompt. That list can lag a prompt that has only just appeared, so a prompt it hasn't yet shown waiting is kept for its first 5 seconds.
 - the session ends.
 - Claude Code stops waiting on the hook.
 - 590 seconds pass, just inside the hook's 600-second timeout.
 
-In every case except approve and deny, the plugin's reply makes no decision, and only your answer in the app counts. Questions (AskUserQuestion, ExitPlanMode) get that reply at once, so you always answer them in the app. An `ask` rule in your own settings can still override the deck's approve. When it does, the app's prompt stays up.
+In every case except approve and deny, the plugin's reply makes no decision, and only your answer in the app counts. Questions (AskUserQuestion, ExitPlanMode) get that reply at once, so you always answer them in the app. So does a request over 4 MB, such as a Write with a very large file in it. An `ask` rule in your own settings can still override the deck's approve. When it does, the app's prompt stays up.
 
 ## Develop
 
@@ -160,7 +160,7 @@ npm run pack       # checks, then writes dist/Claude-Deck-<version>.streamDeckPl
 npm run screenshots # re-renders the README's key images in docs/images
 ```
 
-To check approvals by hand without Stream Deck, take any Approve key off the deck, install the hook, then run `node scripts/approval-harness.js`. It holds permission prompts like the plugin does. Type `a` or `d` and Enter to approve or deny the oldest one.
+To check approvals by hand without Stream Deck, take every Approve key off the deck, install the hook, then run `node scripts/approval-harness.js`. It holds permission prompts like the plugin does. Type `a` or `d` and Enter to approve or deny the oldest one.
 
 A newly linked plugin appears only after the Stream Deck app is restarted.
 
