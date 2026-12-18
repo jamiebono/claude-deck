@@ -167,26 +167,27 @@ export function summarize(records, now = Date.now(), titles = new Map()) {
 		};
 	}
 
-	return { today, context, sessions: sessionsOf(unique), window: currentWindow(unique, now) };
+	return { today, context, sessions: sessionsOf(unique, now, titles), window: currentWindow(unique, now) };
 }
 
 /**
  * Every session in the records, oldest first: its project (named after where
- * it started), when it began and last wrote, and its main conversation's
- * latest context. Subagents' writes count as activity but not as context.
+ * it started), its session title, when it began and last wrote, and its main
+ * conversation's latest context, idle since that reply as of `now`.
+ * Subagents' writes count as activity but not as context.
  */
-function sessionsOf(sorted) {
+function sessionsOf(sorted, now, titles) {
 	const byId = new Map();
 	for (const r of sorted) {
 		if (!r.sessionId) continue;
 		let s = byId.get(r.sessionId);
 		if (!s) {
-			s = { sessionId: r.sessionId, project: "", startedAt: r.ts, lastWriteAt: r.ts, context: null };
+			s = { sessionId: r.sessionId, project: "", title: titleOf(titles, r.sessionId), startedAt: r.ts, lastWriteAt: r.ts, context: null };
 			byId.set(r.sessionId, s);
 		}
 		if (!s.project && r.cwd) s.project = basename(r.cwd);
 		s.lastWriteAt = r.ts;
-		if (!r.sidechain) s.context = { used: contextTokens(r), model: r.model };
+		if (!r.sidechain) s.context = { used: contextTokens(r), model: r.model, idleMs: now - r.ts };
 	}
 	return [...byId.values()];
 }

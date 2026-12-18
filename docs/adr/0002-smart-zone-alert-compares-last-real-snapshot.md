@@ -4,6 +4,8 @@ The alert from ADR 0001 fires when a session goes from below 150k to 150k or abo
 
 The key's face still shows "no session" during a gap. Only the alert remembers the last real snapshot.
 
+The last real snapshot is kept per session (ADR 0009). Each session's context is compared with that session's own last reading, so a session that crosses while another one replies in between still alerts, and the alert flashes only the keys showing that session.
+
 ## Considered Options
 
 - **Compare with the previous refresh, whatever it held.** This is what issue #5 originally described. Rejected: one empty read in the middle of a session would quietly swallow the alert.

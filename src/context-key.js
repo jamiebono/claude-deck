@@ -1,5 +1,7 @@
-// The Session Context key: measures the session against the smart zone (ADR 0001).
+// The Session Context key: measures a session, the latest reply's or a Session
+// Status slot's, against the smart zone (ADR 0001).
 import { AMBER, DIM, GREEN, RED, card, clip, formatTokens, gauge, MAX_LABEL_LINES, wrapLines } from "./render.js";
+import { MAX_SLOTS } from "./session-board.js";
 
 /** Tokens a session can use before the model's reasoning starts to suffer. */
 export const SMART_ZONE = 150_000;
@@ -47,6 +49,25 @@ function contextWindowSize(c, setting) {
 	return CONTEXT_WINDOW_1M;
 }
 
+/**
+ * The Session Status slot a key's Follow setting names, or null when it
+ * follows the latest reply (the default, and anything unrecognised).
+ */
+export function followedSlot(settings) {
+	const slot = Number(settings?.follow);
+	return Number.isInteger(slot) && slot >= 1 && slot <= MAX_SLOTS ? slot : null;
+}
+
+/** One session from a stats summary, in the shape the face draws. */
+const snapshotOf = (s) => ({
+	sessionId: s.sessionId,
+	used: s.context.used,
+	project: s.project,
+	title: s.title,
+	model: s.context.model,
+	idleMs: s.context.idleMs,
+});
+
 /** Headline and bar fill (0–1) measured against the context window. */
 function contextWindowView(c, size) {
 	const percent = Math.min(100, Math.round((c.used / size) * 100));
@@ -54,38 +75,71 @@ function contextWindowView(c, size) {
 }
 
 export class ContextKey {
+	/** The latest reply's session. */
 	#context = null;
-	/** The last real snapshot, so a refresh with no context can't hide a crossing. */
-	#lastSeen = null;
-
 	/**
-	 * Records the latest context snapshot from a stats summary. `alert` is true
-	 * when this update is the one where the session left the smart zone.
+	 * Each session's last real snapshot, by session ID: from the latest stats,
+	 * or, for a session the latest read no longer has, the last one seen. It
+	 * compares for the alert (ADR 0002) and draws a slot's long-idle session.
+	 */
+	#sessions = new Map();
+	/** The session ID in each Session Status slot, by slot. */
+	#slots = new Map();
+	/**
+	 * Records the latest stats summary. `alerts` lists the IDs of the sessions
+	 * that left the smart zone in this update; each key showing one of them
+	 * flashes (see shownSession).
 	 */
 	update(stats) {
-		const next = stats?.context ?? null;
-		this.#context = next;
-		if (!next) return { alert: false };
-		const prev = this.#lastSeen;
-		this.#lastSeen = next;
-		const crossed =
-			prev !== null &&
-			// Without an ID there's no telling whether it's the same session.
-			next.sessionId !== "" &&
-			prev.sessionId === next.sessionId &&
-			prev.used < SMART_ZONE &&
-			next.used >= SMART_ZONE;
-		return { alert: crossed };
+		this.#context = stats?.context ?? null;
+		// A session the reader has dropped last replied before its lookback, so it's long idle.
+		for (const [id, c] of this.#sessions) this.#sessions.set(id, { ...c, idleMs: Infinity });
+		const alerts = [];
+		// Sessions without an ID never get here: there's no telling whether two are the same session.
+		for (const s of stats?.sessions ?? []) {
+			if (!s.context) continue;
+			const prev = this.#sessions.get(s.sessionId);
+			if (prev && prev.used < SMART_ZONE && s.context.used >= SMART_ZONE) alerts.push(s.sessionId);
+			this.#sessions.set(s.sessionId, snapshotOf(s));
+		}
+		return { alerts };
+	}
+
+	/** The ID of the session a key with these settings shows, or null when it shows none. */
+	shownSession(settings) {
+		return this.#shown(settings)?.sessionId ?? null;
 	}
 
 	/**
-	 * The key face for the latest snapshot as an SVG data URL, drawn with that
-	 * key's settings. `view` is "contextWindow" or "smartZone" (the default);
-	 * either way the colors follow the smart zone (ADR 0001).
+	 * Takes the Session Status board's slots, `[{ slot, sessionId }]`, for the
+	 * keys whose Follow setting names a slot.
 	 */
-	face({ view, contextWindow, titleSize, titleLines } = {}) {
-		const c = this.#context;
-		if (!c) return card("CONTEXT", "—", "no session", DIM);
+	takeSlots(slots) {
+		this.#slots = new Map(slots.map((s) => [s.slot, s.sessionId]));
+	}
+
+	/** The snapshot a key with these settings shows: its slot's session, or the latest reply's. */
+	#shown(settings) {
+		const slot = followedSlot(settings);
+		if (slot === null) return this.#context;
+		return this.#sessions.get(this.#slots.get(slot)) ?? null;
+	}
+
+	/**
+	 * The key face as an SVG data URL, drawn with that key's settings. `follow`
+	 * picks the session: a Session Status slot ("1" to "15"), or the latest
+	 * reply's (the default). `view` is "contextWindow" or "smartZone" (the
+	 * default); either way the colors follow the smart zone (ADR 0001).
+	 */
+	face(settings = {}) {
+		const { view, contextWindow, titleSize, titleLines } = settings;
+		const c = this.#shown(settings);
+		if (!c) {
+			const slot = followedSlot(settings);
+			if (slot === null) return card("CONTEXT", "—", "no session", DIM);
+			// A live session can hold a slot before it has a reply to measure.
+			return card(`SLOT ${slot}`, "—", this.#slots.has(slot) ? "no reply yet" : "no session", DIM);
+		}
 		const color = c.used >= SMART_ZONE ? RED : c.used >= SMART_ZONE_WARNING ? AMBER : GREEN;
 		const size = contextWindowSize(c, contextWindow);
 		const { headline, fill } = view === "contextWindow" ? contextWindowView(c, size) : smartZoneView(c);

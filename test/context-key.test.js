@@ -104,53 +104,53 @@ test("the project name is escaped", () => {
 test("a session leaving the smart zone alerts", () => {
 	const key = new ContextKey();
 	key.update(stats(149_999));
-	assert.equal(key.update(stats(150_000)).alert, true);
+	assert.deepEqual(key.update(stats(150_000)).alerts, ["s1"]);
 });
 
 test("switching to another session already past the smart zone doesn't alert", () => {
 	const key = new ContextKey();
 	key.update(stats(100_000, { session: "s1" }));
-	assert.equal(key.update(stats(170_000, { session: "s2" })).alert, false);
+	assert.deepEqual(key.update(stats(170_000, { session: "s2" })).alerts, []);
 });
 
 test("the first update after startup doesn't alert, even past the smart zone", () => {
-	assert.equal(new ContextKey().update(stats(170_000)).alert, false);
+	assert.deepEqual(new ContextKey().update(stats(170_000)).alerts, []);
 });
 
 test("staying past the smart zone alerts only once", () => {
 	const key = new ContextKey();
 	key.update(stats(140_000));
-	assert.equal(key.update(stats(155_000)).alert, true);
-	assert.equal(key.update(stats(160_000)).alert, false);
-	assert.equal(key.update(stats(150_000)).alert, false);
+	assert.deepEqual(key.update(stats(155_000)).alerts, ["s1"]);
+	assert.deepEqual(key.update(stats(160_000)).alerts, []);
+	assert.deepEqual(key.update(stats(150_000)).alerts, []);
 });
 
 test("dropping back into the smart zone, e.g. after /compact, and leaving again alerts again", () => {
 	const key = new ContextKey();
 	key.update(stats(140_000));
 	key.update(stats(155_000));
-	assert.equal(key.update(stats(40_000)).alert, false);
-	assert.equal(key.update(stats(150_000)).alert, true);
+	assert.deepEqual(key.update(stats(40_000)).alerts, []);
+	assert.deepEqual(key.update(stats(150_000)).alerts, ["s1"]);
 });
 
 test("no context doesn't alert", () => {
 	const key = new ContextKey();
 	key.update(stats(140_000));
-	assert.equal(key.update(summarize([], now)).alert, false);
-	assert.equal(key.update(undefined).alert, false);
+	assert.deepEqual(key.update(summarize([], now)).alerts, []);
+	assert.deepEqual(key.update(undefined).alerts, []);
 });
 
 test("a gap with no context doesn't hide the session leaving the smart zone", () => {
 	const key = new ContextKey();
 	key.update(stats(140_000));
 	key.update(summarize([], now));
-	assert.equal(key.update(stats(170_000)).alert, true);
+	assert.deepEqual(key.update(stats(170_000)).alerts, ["s1"]);
 });
 
 test("sessions without an ID can't be told apart, so they don't alert", () => {
 	const key = new ContextKey();
 	key.update(stats(140_000, { session: "" }));
-	assert.equal(key.update(stats(170_000, { session: "" })).alert, false);
+	assert.deepEqual(key.update(stats(170_000, { session: "" })).alerts, []);
 });
 
 function windowFaceFor(used, opts, settings = {}) {
@@ -309,4 +309,112 @@ test("unknown title settings fall back to medium on two lines", () => {
 	const face = titledFace({ titleSize: "huge", titleLines: "7" });
 	assert.equal(face.labelSize, 14);
 	assert.equal(face.labelLines.length, 2);
+});
+
+/** A main-conversation record for `session` using `used` context tokens, `agoMs` ago. */
+function record(session, used, { agoMs = 0, cwd = "C:\\work\\demo", id = `${session}-${used}` } = {}) {
+	return parseLine(
+		JSON.stringify({
+			type: "assistant",
+			timestamp: new Date(now - agoMs).toISOString(),
+			requestId: id,
+			sessionId: session,
+			cwd,
+			isSidechain: false,
+			message: { id, model: "claude-opus-5-5", usage: { input_tokens: 0, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: used } },
+		}),
+	);
+}
+
+/** Stats for two sessions: "alpha" titled "Older work" at 60k, then "beta" titled "Newest reply" at 140k. */
+const twoSessions = ({ alpha = 60_000, beta = 140_000 } = {}) =>
+	summarize(
+		[record("alpha", alpha, { agoMs: 5 * 60_000, cwd: "C:\\work\\a" }), record("beta", beta, { cwd: "C:\\work\\b" })],
+		now,
+		new Map([
+			["alpha", { custom: "Older work", ai: "" }],
+			["beta", { custom: "Newest reply", ai: "" }],
+		]),
+	);
+
+/** The Session Status board's slots: slot number → session ID. */
+const slots = (bySlot) => Object.entries(bySlot).map(([slot, sessionId]) => ({ slot: Number(slot), sessionId }));
+
+test("by default the key follows the latest reply", () => {
+	const key = new ContextKey();
+	key.update(twoSessions());
+	key.takeSlots(slots({ 1: "alpha", 2: "beta" }));
+	assert.equal(read(key.face()).title, "Newest reply");
+	assert.equal(read(key.face({ follow: "latest" })).title, "Newest reply");
+});
+
+test("a key following a slot shows that slot's session, even when another session replied later", () => {
+	const key = new ContextKey();
+	key.update(twoSessions());
+	key.takeSlots(slots({ 1: "beta", 2: "alpha" }));
+	const face = read(key.face({ follow: "2" }));
+	assert.equal(face.title, "Older work");
+	assert.equal(face.headline, "90k left");
+	assert.equal(face.detail, "60k/1M");
+});
+
+test("a key following an empty slot shows no session, labelled with its slot, rather than another session", () => {
+	const key = new ContextKey();
+	key.update(twoSessions());
+	key.takeSlots(slots({ 1: "alpha" }));
+	const face = read(key.face({ follow: "3" }));
+	assert.equal(face.title, "SLOT 3");
+	assert.equal(face.headline, "—");
+	assert.equal(face.detail, "no session");
+});
+
+test("a key following a slot whose session has no reply yet says so", () => {
+	const key = new ContextKey();
+	key.update(twoSessions());
+	key.takeSlots(slots({ 1: "fresh" }));
+	const face = read(key.face({ follow: "1" }));
+	assert.equal(face.title, "SLOT 1");
+	assert.equal(face.detail, "no reply yet");
+});
+
+test("before the first slots arrive, a slot key shows no session", () => {
+	const key = new ContextKey();
+	key.update(twoSessions());
+	assert.equal(read(key.face({ follow: "1" })).detail, "no session");
+});
+
+test("an unknown Follow setting follows the latest reply", () => {
+	const key = new ContextKey();
+	key.update(twoSessions());
+	key.takeSlots(slots({ 1: "alpha" }));
+	for (const follow of ["0", "16", "nonsense", "1.5"]) assert.equal(read(key.face({ follow })).title, "Newest reply", follow);
+});
+
+test("a session leaving the smart zone alerts even when another session replied in between", () => {
+	const key = new ContextKey();
+	key.update(twoSessions({ alpha: 140_000, beta: 50_000 }));
+	// beta replied last, so the latest reply is beta's; alpha crossing still counts.
+	assert.deepEqual(key.update(twoSessions({ alpha: 160_000, beta: 60_000 })).alerts, ["alpha"]);
+});
+
+test("each key flashes for the session it shows: its slot's, or the latest reply's", () => {
+	const key = new ContextKey();
+	key.update(twoSessions());
+	key.takeSlots(slots({ 1: "alpha", 2: "beta" }));
+	assert.equal(key.shownSession({}), "beta");
+	assert.equal(key.shownSession({ follow: "1" }), "alpha");
+	assert.equal(key.shownSession({ follow: "2" }), "beta");
+	assert.equal(key.shownSession({ follow: "3" }), null);
+});
+
+test("a slot's session that replied too long ago for the latest read still shows its last reply, marked idle", () => {
+	const key = new ContextKey();
+	key.update(twoSessions());
+	key.takeSlots(slots({ 1: "alpha" }));
+	// The reader no longer has alpha's records, but alpha is still live in slot 1.
+	key.update(summarize([record("beta", 145_000)], now));
+	const face = read(key.face({ follow: "1" }));
+	assert.equal(face.title, "Older work");
+	assert.equal(face.headline, "90k left");
+	assert.equal(face.detail, "60k/1M · idle");
 });
