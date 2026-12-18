@@ -1,6 +1,6 @@
 # Claude Deck
 
-A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer.
+A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer. Service Health is the one key that calls the network itself: it reads Anthropic's public status page, a public address that needs no login, and sends nothing about you.
 
 ![The four keys: Today's Tokens, Session Context, 5-Hour Window and Usage Left](docs/images/keys.png)
 
@@ -11,8 +11,9 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains, a tick marking pace, and the time the limit resets |
 | **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar |
+| **Service Health** | Whether Anthropic's status page reports an incident on Claude: `OK`, or how serious the incident is, with its description |
 
-The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status).
+The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status). Service Health reads every 5 minutes; see [Service Health](#service-health).
 
 ## Install
 
@@ -114,6 +115,32 @@ The top line is the session's project folder. The bar and its colours are the se
 **Alerts.** A key flashes the Stream Deck alert once when its session moves to needs you or done. While a session needs you, its whole key blinks red. Pressing a key marks its session as seen until its status next changes: a done key dims, and a needs you key stops blinking but stays red. `approve?`, `question` and `needs you` are all the same status, needs you: if a session switches from one to another without getting going again, its key redraws but doesn't flash again, and pressing it still counts.
 
 **Where it comes from.** While at least one Session Status key is on the deck, the plugin runs `claude agents --json` every 2 seconds ([ADR 0006](docs/adr/0006-session-status-comes-from-claude-agents.md)). That's Claude Code's list of the sessions running on this computer, with whether each is busy, waiting or idle, and what a waiting one is waiting for. It needs no setup and changes nothing in Claude Code's settings. The plugin finds `claude` the same way as for [Usage Left](#usage-left). Background agents (`claude agents` in agent view) aren't shown. If a check fails, the keys keep the sessions they last knew. The output of `claude agents --json` isn't documented, so a Claude Code update could break this key.
+
+## Service Health
+
+![Service Health keys: OK (green), a minor incident (amber), a major incident (red), and no data](docs/images/service-health.png)
+
+The Service Health key shows Anthropic's published **service status** for Claude, so you can tell a slow or failing session apart from an incident on Anthropic's side.
+
+| Headline | Means |
+| --- | --- |
+| `OK` (green), `operational` | The status page reports no incident |
+| `minor` (amber) | A minor incident |
+| `major` (red) | A major incident |
+| `critical` (red) | A critical incident |
+| `—` / `no data` | No good read yet, or the latest read failed and the last good one is more than 15 minutes old |
+
+During an incident the bottom line is the status page's own description, shortened to fit (`Partial System …`). If the page ever reports a level not listed here, the key shows it in amber under its own name.
+
+When the status goes from no incident to any incident, every Service Health key flashes the Stream Deck alert once. It flashes again only after the status has gone back to no incident and a new incident starts. Starting the plugin during an incident doesn't alert.
+
+Pressing the key opens [status.claude.com](https://status.claude.com) in your browser and reads the status again.
+
+**Where it comes from.** The plugin reads `https://status.claude.com/api/v2/status.json` ([ADR 0008](docs/adr/0008-service-health-reads-the-public-status-page.md)). It's a public address that anyone can read without logging in, and the request sends no login, cookie or anything about you. Every other key stays off the network.
+
+**When it reads.** Every 5 minutes while at least one Service Health key is on the deck, and as soon as the first one appears. Pressing the key reads straight away, but never within 30 seconds of the previous read. The plugin never reads while no Service Health key is visible.
+
+**When a read fails.** The key keeps its last status for up to 15 minutes after that status was read. After that it shows `—` and `no data` until a read works again. A key that comes back into view after a while shows its last status until its first read is in, unless that read fails.
 
 ## Develop
 
