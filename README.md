@@ -9,7 +9,7 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Today's Tokens** | Total tokens since local midnight (input + output + cache), with request and output-token counts |
 | **Session Context** | How much of the smart zone the most recently active session has left (e.g. `38k left`, or `+22k` once past it), with its project folder, tokens used out of the context window, and a bar |
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
-| **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains and the time the limit resets |
+| **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains, a tick marking pace, and the time the limit resets |
 | **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar |
 
 The keys refresh every 15 seconds, and pressing any key refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status).
@@ -62,7 +62,7 @@ The 5-hour window is an estimate, worked out the same way as `ccusage`: a window
 
 ## Usage Left
 
-![Usage Left keys for the 5-hour limit at 84% (green), the weekly limit at 22% (amber), and the Fable limit at 7% (red)](docs/images/usage-left.png)
+![Usage Left keys for the 5-hour limit at 84% (green, on pace), the weekly limit at 22% (amber, ahead of pace), and the Fable limit at 7% (red, ahead of pace), each with a white pace tick on its bar](docs/images/usage-left.png)
 
 Each Usage Left key shows the **usage left** on one of your Claude plan's usage limits: 100% is a fresh usage window and 0% means the limit has been reached. These are Anthropic's figures for your whole account, so they also count claude.ai and Claude Code on other machines. Each key has a **Limit** setting in its Property Inspector:
 
@@ -72,7 +72,9 @@ Each Usage Left key shows the **usage left** on one of your Claude plan's usage 
 
 Each key keeps its own setting, so three keys can show the three limits side by side.
 
-The face has the limit's name (`5H LEFT`, `WEEK LEFT` or `FABLE LEFT`), the percent left, a bar filled to that percent, and when the limit resets: a countdown when that's under 24 hours away (`2h 14m`), otherwise a weekday and local time (`Thu 09:00`). The bar is green above 25% left, amber from 25% down, and red from 10% down, on all three limits. At 0% the key shows `0%` in red with the reset time; it doesn't show whether extra usage (paid credits) is covering you.
+The face has the limit's name (`5H LEFT`, `WEEK LEFT` or `FABLE LEFT`), the percent left, a bar filled to that percent, and when the limit resets: a countdown when that's under 24 hours away (`2h 14m`), otherwise a weekday and local time (`Thu 09:00`). The bar is green above 25% left, amber from 25% down, and red from 10% down, on all three limits. A thin white tick on the bar marks **pace**: how much of the usage window has passed. The bar drains from the right, so the tick sits at the share of the window still to come. Two hours into a 5-hour window, it sits at 60%. While the bar reaches past the tick you're on pace, using the limit no faster than the window allows. When the bar stops short of it, you're ahead of pace and will run out before the reset at this rate. The tick moves as time passes, between reads too. It adds no colour or alert of its own, and it isn't drawn when the report gives no reset time or the figure is stale.
+
+At 0% the key shows `0%` in red with the reset time; it doesn't show whether extra usage (paid credits) is covering you.
 
 When a limit goes from above 10% left to 10% or below, the keys showing that limit flash the Stream Deck alert once. They compare two readings of the same usage window, so starting the plugin with a limit already low doesn't alert, and neither does a new usage window, which just clears the color.
 

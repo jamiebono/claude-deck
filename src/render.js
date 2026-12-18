@@ -46,20 +46,29 @@ export function card(label, value, detail, valueColor = "#FFFFFF") {
 
 /** Width of a full bar on a gauge face, in pixels. */
 const BAR_W = 112;
+/** Width of a gauge's tick mark, in pixels. */
+const TICK_W = 3;
 
 /**
  * A label on top, a headline, a bar filled to `fill` (0 to 1) and a detail
  * line. An empty bar keeps a sliver so its color still shows. `background`
  * and `textColor` repaint the whole face, for a key that has to grab attention.
+ * `tick`, from 0 to 1, marks a point along the bar; null draws none.
  */
-export function gauge({ label, headline, headlineColor = "#FFFFFF", fill, barColor, detail, background = BG, textColor = null }) {
+export function gauge({ label, headline, headlineColor = "#FFFFFF", fill, barColor, detail, background = BG, textColor = null, tick = null }) {
 	const barW = Math.max(4, Math.round(BAR_W * Math.min(Math.max(fill, 0), 1)));
+	// A thin white mark across the bar at `tick` (0 to 1), edged in the
+	// background color so it shows on every bar color and on the track.
+	const tickX = tick === null ? null : 16 + BAR_W * Math.min(Math.max(tick, 0), 1) - TICK_W / 2;
 	const size = headline.length > 7 ? 26 : headline.length > 5 ? 32 : 40;
 	return key(
 		text(72, 28, 16, textColor ?? ORANGE, label, 700) +
 			text(72, 74, size, headlineColor, headline, 700) +
 			`<rect x="16" y="88" width="${BAR_W}" height="10" rx="5" fill="${TRACK}"/>` +
 			`<rect x="16" y="88" width="${barW}" height="10" rx="5" fill="${barColor}"/>` +
+			(tickX === null
+				? ""
+				: `<rect class="tick" x="${tickX}" y="84" width="${TICK_W}" height="18" rx="1" fill="#FFFFFF" stroke="${background}" stroke-width="1"/>`) +
 			text(72, 124, 16, textColor ?? DIM, detail),
 		background,
 	);

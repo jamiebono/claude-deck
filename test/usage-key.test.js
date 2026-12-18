@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UsageKey } from "../src/usage-key.js";
+import { UsageKey, pace } from "../src/usage-key.js";
 import { read } from "./read-face.js";
 
 // A Monday morning, local time.
@@ -217,4 +217,47 @@ test("a gap with no figure leaves the last one on the key", () => {
 	key.update(reading({ fiveHour: figure(84) }));
 	key.update(null);
 	assert.equal(read(key.face({}, now)).headline, "84%");
+});
+
+const DAY = 24 * HOUR;
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} is not about ${expected}`);
+
+test("pace is the share of the usage window that has passed", () => {
+	near(pace("fiveHour", now + 5 * HOUR, now), 0);
+	near(pace("fiveHour", now + 2.5 * HOUR, now), 0.5);
+	near(pace("fiveHour", now + HOUR, now), 0.8);
+	near(pace("weekly", now + 7 * DAY, now), 0);
+	near(pace("weekly", now + 3.5 * DAY, now), 0.5);
+	near(pace("fable", now + 1.75 * DAY, now), 0.75);
+});
+
+test("pace stays within 0 and 1, and is unknown without a reset time", () => {
+	assert.equal(pace("fiveHour", now + 6 * HOUR, now), 0, "a reset further off than the window is long");
+	assert.equal(pace("fiveHour", now - MINUTE, now), 1);
+	assert.equal(pace("weekly", null, now), null);
+});
+
+test("the tick sits where usage left equals the share of the window still to come", () => {
+	// Two hours into the 5-hour window: on pace means at least 60% left.
+	near(faceFor({ fiveHour: figure(84, 3 * HOUR) }).tick, 0.6);
+	// A day and a half into the week: on pace means at least about 79% left.
+	near(faceFor({ weekly: figure(22, 5.5 * DAY) }, { limit: "weekly" }).tick, 5.5 / 7);
+});
+
+test("the tick shows on every bar color", () => {
+	for (const left of [84, 22, 7]) assert.notEqual(faceFor({ fiveHour: figure(left) }).tick, null);
+});
+
+test("no tick without a reset time, or once the figure is stale", () => {
+	assert.equal(faceFor({ fiveHour: figure(84, null) }).tick, null);
+	const stale = faceFor({ fiveHour: figure(84, 4 * HOUR) }, {}, { at: now + 20 * MINUTE });
+	assert.equal(stale.detail, "stale · 20m");
+	assert.equal(stale.tick, null);
+});
+
+test("the tick moves between reads as the window passes", () => {
+	const key = new UsageKey();
+	key.update(reading({ fiveHour: figure(84, 4 * HOUR) }));
+	near(read(key.face({}, now)).tick, 0.8);
+	near(read(key.face({}, now + 10 * MINUTE)).tick, (4 * HOUR - 10 * MINUTE) / (5 * HOUR));
 });
