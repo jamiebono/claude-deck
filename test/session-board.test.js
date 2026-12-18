@@ -111,3 +111,38 @@ test("transcripts give each live session its context, and never add a session", 
 	assert.deepEqual(ids(board), { 1: "a" });
 	assert.deepEqual(slots(board)[1].context, { used: 50_000, model: "m" });
 });
+
+test("needs you says whether it is a permission prompt or a question, from waitingFor", () => {
+	const board = new SessionBoard();
+	const need = (waitingFor) => {
+		board.track([agent("a", "waiting", { waitingFor })], t0);
+		return slots(board)[1].need;
+	};
+	assert.equal(need("permission prompt"), "permission-prompt");
+	assert.equal(need("sandbox request"), "permission-prompt");
+	assert.equal(need("worker request"), "permission-prompt");
+	assert.equal(need("input needed"), "question");
+	assert.equal(need("dialog open"), "question");
+	assert.equal(need("something new"), null, "an unknown value names no kind");
+	assert.equal(need(undefined), null);
+});
+
+test("a session that isn't needs you has no kind, whatever waitingFor says", () => {
+	const board = new SessionBoard();
+	board.track([agent("a", "busy", { waitingFor: "permission prompt" })], t0);
+	assert.equal(slots(board)[1].need, null);
+});
+
+test("a change of kind while still needs you neither alerts nor clears seen", () => {
+	const board = new SessionBoard();
+	board.track([agent("a", "busy")], t0);
+	board.track([agent("a", "waiting", { waitingFor: "permission prompt" })], t0 + SECOND);
+	assert.deepEqual(board.snapshot(t0 + SECOND).alerts, [1]);
+	board.acknowledge(1);
+	board.track([agent("a", "waiting", { waitingFor: "input needed" })], t0 + 2 * SECOND);
+	const s = slots(board, t0 + 2 * SECOND)[1];
+	assert.equal(s.need, "question");
+	assert.equal(s.seen, true);
+	assert.equal(s.since, t0 + SECOND);
+	assert.deepEqual(board.snapshot(t0 + 2 * SECOND).alerts, []);
+});

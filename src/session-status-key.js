@@ -11,6 +11,12 @@ const HEADLINES = {
 	done: ["done", GREEN],
 };
 
+/** The Needs you headline for each kind; a session with no known kind keeps "needs you". */
+const NEED_HEADLINES = {
+	"permission-prompt": "approve?",
+	question: "question",
+};
+
 /**
  * The face for `view`, one slot from SessionBoard's snapshot, or undefined
  * when slot number `slot` holds no session. A Needs you session not yet
@@ -18,7 +24,8 @@ const HEADLINES = {
  */
 export function sessionStatusFace(view, slot, now, { blink = false } = {}) {
 	if (!view) return card(`SLOT ${slot}`, "—", "no session", DIM);
-	const [headline, color] = HEADLINES[view.status];
+	const [plain, color] = HEADLINES[view.status];
+	const headline = (view.status === "needs-you" && NEED_HEADLINES[view.need]) || plain;
 	const used = view.context?.used ?? null;
 	const barColor = used === null ? DIM : used >= SMART_ZONE ? RED : used >= SMART_ZONE_WARNING ? AMBER : GREEN;
 	// Once it stops, how long it has waited for you.
