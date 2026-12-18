@@ -3,9 +3,9 @@
 import { AMBER, DIM, GREEN, RED, card, formatDuration, gauge } from "./render.js";
 
 /** The label each usage limit puts on a key's face. */
-const LIMIT_LABELS = { fiveHour: "5H LEFT", weekly: "WEEK LEFT", fable: "FABLE LEFT" };
+export const LIMIT_LABELS = { fiveHour: "5H LEFT", weekly: "WEEK LEFT", fable: "FABLE LEFT" };
 /** The usage limits a key can show, as its `limit` setting names them. */
-const LIMITS = Object.keys(LIMIT_LABELS);
+export const LIMITS = Object.keys(LIMIT_LABELS);
 /** The limit a key shows until its setting says otherwise. */
 const DEFAULT_LIMIT = "fiveHour";
 /** Usage left, in percent, at or below which the key turns amber. */
@@ -38,10 +38,11 @@ export function pace(limit, resetsAt, now) {
 	return Math.min(Math.max((length - (resetsAt - now)) / length, 0), 1);
 }
 
-const colorFor = (left) => (left <= USAGE_LEFT_LOW ? RED : left <= USAGE_LEFT_WARNING ? AMBER : GREEN);
+/** The bar color for `left` percent of a usage limit: green, amber at USAGE_LEFT_WARNING, red at USAGE_LEFT_LOW. */
+export const colorFor = (left) => (left <= USAGE_LEFT_LOW ? RED : left <= USAGE_LEFT_WARNING ? AMBER : GREEN);
 
 /** When a usage window resets, as the key's bottom line. */
-function formatReset(resetsAt, now) {
+export function formatReset(resetsAt, now) {
 	if (resetsAt === null) return "";
 	// Measured in whole minutes, as the countdown shows them, so it never reads 24h 00m.
 	if (Math.round((resetsAt - now) / MINUTE_MS) < COUNTDOWN_WITHIN_MINUTES) return formatDuration(resetsAt - now);

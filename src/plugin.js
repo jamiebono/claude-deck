@@ -14,6 +14,7 @@ import { APPROVAL_PORT, HookSettings } from "./hook-settings.js";
 import { HOLD_MS, KeyHold } from "./key-hold.js";
 import { approveFace, denyFace, pendingFace } from "./approval-keys.js";
 import { HealthKey } from "./health-key.js";
+import { AttentionKey } from "./attention-key.js";
 import { HealthReader } from "./health-reader.js";
 import { STATUS_PAGE_URL, fetchServiceStatus } from "./service-status.js";
 
@@ -148,6 +149,7 @@ async function readUsage({ forced = false } = {}) {
 			usageAction.draw(),
 			alerts.length > 0 && usageAction.alert((settings) => alerts.includes(shownLimit(settings))),
 			sendUsageStatus(),
+			drawAttention(),
 		]);
 	} catch (err) {
 		streamDeck.logger.error(`usage read failed: ${err?.stack ?? err}`);
@@ -182,7 +184,7 @@ function startAgentsPolling() {
 
 /** Stops reading the live sessions once no key that needs them is visible. */
 function stopAgentsPollingIfHidden() {
-	if (sessionAction.visible || approvalKeysVisible() || contextAction.followsSlot) return;
+	if (sessionAction.visible || approvalKeysVisible() || contextAction.followsSlot || attentionAction.visible) return;
 	agentsPolling = false;
 	clearTimeout(agentsTimer);
 	agentsTimer = null;
@@ -361,6 +363,7 @@ function updateBlinking() {
 		blinkTimer = setInterval(() => {
 			blinkOn = !blinkOn;
 			sessionAction.draw().catch(() => {});
+			attentionAction.draw().catch(() => {});
 		}, BLINK_MS);
 	} else if (!needed && blinkTimer) {
 		clearInterval(blinkTimer);
@@ -389,6 +392,7 @@ async function drawSessions() {
 			sessionAction.draw(),
 			// A slot can change hands between refreshes, so the keys following one redraw with the board.
 			contextAction.draw((settings) => followedSlot(settings) !== null),
+			drawAttention(),
 			alerts.length > 0 && sessionAction.alert((settings) => alerts.includes(slotOf(settings))),
 		]);
 	} catch (err) {
@@ -694,7 +698,7 @@ async function readHealth({ forced = false } = {}) {
 			streamDeck.logger.info(loggedHealthFailure ? `status page read failed: ${loggedHealthFailure}` : "status page read ok");
 		}
 		const { alert } = healthKey.update(healthReader.latest, { failed: healthReader.failure !== null });
-		await Promise.all([healthAction.draw(), alert && healthAction.alert()]);
+		await Promise.all([healthAction.draw(), alert && healthAction.alert(), drawAttention()]);
 	} catch (err) {
 		streamDeck.logger.error(`status page read failed: ${err?.stack ?? err}`);
 	}
@@ -738,6 +742,69 @@ class ContextAction extends StatKey {
 
 const contextKey = new ContextKey();
 const contextAction = new ContextAction("com.jamiebono.claude-deck.context", (_, settings) => contextKey.face(settings));
+/**
+ * The Attention action (#41): the one thing that most needs you, from every
+ * source at once, so while one is on the deck every read runs.
+ */
+class AttentionAction extends StatKey {
+	/** The IDs of the Attention keys on the deck right now. */
+	#shown = new Set();
+
+	/**
+	 * The first key to come into view starts the key afresh, so what changed
+	 * while none was on the deck doesn't alert, and asks for fresh figures,
+	 * as the first Usage Left and Service Health keys do.
+	 */
+	async onWillAppear(ev) {
+		const first = this.#shown.size === 0;
+		this.#shown.add(ev.action.id);
+		if (first) attentionKey = new AttentionKey();
+		await super.onWillAppear(ev);
+		await loadSessionSettings();
+		startAgentsPolling();
+		// Draw from what's known now rather than wait for the next read.
+		await drawAttention();
+		await Promise.all([readUsage({ forced: first }), readHealth({ forced: first })]);
+	}
+
+	onWillDisappear(ev) {
+		this.#shown.delete(ev.action.id);
+		super.onWillDisappear(ev);
+		// The disappearing action is still counted here, so check on the next tick.
+		setTimeout(stopAgentsPollingIfHidden, 0);
+	}
+
+	/**
+	 * A press marks what the key shows as seen and moves to the next thing. A
+	 * session that needs you is marked seen on the board, as a press on its
+	 * Session Status key would. With nothing to see, it refreshes like any key.
+	 */
+	async onKeyDown(ev) {
+		const pressed = attentionKey.press(Date.now());
+		if (!pressed) return super.onKeyDown(ev);
+		if (pressed.acknowledge !== null) board.acknowledge(pressed.acknowledge);
+		// drawSessions takes a fresh snapshot, which redraws this key too.
+		await drawSessions();
+		await ev.action.showOk();
+	}
+}
+
+/** Replaced when the first Attention key comes into view; see AttentionAction. */
+let attentionKey = new AttentionKey();
+const attentionAction = new AttentionAction("com.jamiebono.claude-deck.attention", (_, settings) =>
+	attentionKey.face({ ...settings, blink: blinkOn }, Date.now()),
+);
+
+/** Gives the Attention key the latest of every source, redraws it, and flashes it when something new tops it. */
+async function drawAttention() {
+	if (!attentionAction.visible) return;
+	const { alert } = attentionKey.update(
+		{ slots: sessions.slots, usage: usageReader.latest, health: { reading: healthReader.latest, failed: healthReader.failure !== null } },
+		Date.now(),
+	);
+	await Promise.all([attentionAction.draw(), alert && attentionAction.alert()]);
+}
+
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
 	contextAction,
@@ -745,6 +812,7 @@ const keys = [
 	usageAction,
 	sessionAction,
 	healthAction,
+	attentionAction,
 ];
 
 async function refresh() {
@@ -752,8 +820,8 @@ async function refresh() {
 	busy = true;
 	try {
 		// Not awaited: starting Claude Code takes seconds, and the other keys shouldn't wait for it.
-		if (usageAction.visible) readUsage();
-		if (healthAction.visible) readHealth();
+		if (usageAction.visible || attentionAction.visible) readUsage();
+		if (healthAction.visible || attentionAction.visible) readHealth();
 		latest = await reader.read();
 		// Each key showing a session that just left the smart zone flashes.
 		const { alerts: crossedSessions } = contextKey.update(latest);
@@ -761,7 +829,8 @@ async function refresh() {
 		// Alert alongside the draws so a failed draw can't swallow the one-off alert.
 		await Promise.all([
 			// Keys following a slot draw in drawSessions, once the slots are fresh too.
-			...keys.filter((k) => k !== sessionAction).map((k) => (k === contextAction ? k.draw((settings) => followedSlot(settings) === null) : k.draw())),
+			// Session Status and Attention draw in drawSessions, with the fresh slots.
+			...keys.filter((k) => k !== sessionAction && k !== attentionAction).map((k) => (k === contextAction ? k.draw((settings) => followedSlot(settings) === null) : k.draw())),
 			drawSessions(),
 			crossedSessions.length > 0 && contextAction.alert((settings) => crossedSessions.includes(contextKey.shownSession(settings))),
 		]);

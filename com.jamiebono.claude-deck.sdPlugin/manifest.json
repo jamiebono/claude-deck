@@ -101,6 +101,16 @@
       "Controllers": ["Keypad"],
       "SupportedInMultiActions": false,
       "States": [{ "Image": "imgs/actions/service-health", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.jamiebono.claude-deck.attention",
+      "Name": "Attention",
+      "Tooltip": "The one thing that most needs you right now: a session that needs you, then a session past the smart zone, a usage limit running low or ahead of pace, then a Claude incident. Otherwise a summary of your sessions and the 5-hour limit. Press to mark what it shows as seen and see the next thing.",
+      "Icon": "imgs/actions/attention",
+      "PropertyInspectorPath": "ui/attention.html",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/actions/attention", "ShowTitle": false }]
     }
   ]
 }

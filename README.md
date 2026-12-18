@@ -15,6 +15,7 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Approve** | Hold for a second to approve the pending prompt once. Its settings install the hook that lets the deck answer permission prompts |
 | **Deny** | Tap to deny the pending prompt; Claude carries on |
 | **Service Health** | Whether Anthropic's status page reports an incident on Claude: `OK`, or how serious the incident is, with its description |
+| **Attention** | The one thing that most needs you: a session that needs you, a session past the smart zone, a usage limit running low or ahead of pace, or an incident. Otherwise a summary of your sessions and the 5-hour limit. Press to see the next thing. See [Attention](#attention) |
 
 The keys refresh every 15 seconds, and pressing any key but Approve or Deny refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status). While a Pending, Approve or Deny key is on the deck, the plugin also does that check, for [Approvals](#approvals), and those keys redraw as soon as a prompt arrives or goes. Service Health reads every 5 minutes; see [Service Health](#service-health).
 
@@ -102,7 +103,7 @@ claude -p "/usage" --output-format stream-json --verbose --safe-mode --no-sessio
 
 A read takes about two seconds and uses none of your plan. It doesn't run your hooks, connect your MCP servers, or leave a session in `claude --resume`. The plugin looks for `claude` on the PATH, then in `~/.local/bin`. On Windows that means `claude.exe`, which the native installer provides; an npm install's `claude.cmd` isn't found. It needs Claude Code logged in with a Claude subscription; an API key has no usage limits to report. Anthropic labels the report experimental, so a Claude Code update can break this key.
 
-**When it reads.** Every 5 minutes while at least one Usage Left key is on the deck, and as soon as the first one appears. Pressing a Usage Left key reads straight away. A press or a first key appearing never starts a read within 30 seconds of the previous one, whatever started that one; inside that time the keys redraw from the last figures. The plugin never runs two reads at once and never reads while no Usage Left key is visible.
+**When it reads.** Every 5 minutes while at least one Usage Left or [Attention](#attention) key is on the deck, and as soon as the first one appears. Pressing a Usage Left key reads straight away. A press or a first key appearing never starts a read within 30 seconds of the previous one, whatever started that one; inside that time the keys redraw from the last figures. The plugin never runs two reads at once and never reads while no Usage Left or Attention key is visible.
 
 **When a read fails.** The key keeps its last figure. Once that figure is more than 15 minutes old the headline and bar turn grey and the bottom line shows its age (`stale · 20m`). Once a figure's reset time has passed it is known to be wrong, so the key shows `—` and `no data` until a read brings a figure for the new usage window. That happens briefly after every reset, for up to 5 minutes or until you press the key. The key also shows `no data` before the first good read. The key's Property Inspector says why the latest read failed: Claude Code wasn't found, it didn't finish within 30 seconds or exited with an error, or its report had no usage limits in it.
 
@@ -198,11 +199,33 @@ When the status goes from no incident to any incident, every Service Health key 
 
 Pressing the key opens [status.claude.com](https://status.claude.com) in your browser and reads the status again.
 
-**Where it comes from.** The plugin reads `https://status.claude.com/api/v2/status.json` ([ADR 0008](docs/adr/0008-service-health-reads-the-public-status-page.md)). It's a public address that anyone can read without logging in, and the request sends no login, cookie or anything about you. Every other key stays off the network.
+**Where it comes from.** The plugin reads `https://status.claude.com/api/v2/status.json` ([ADR 0008](docs/adr/0008-service-health-reads-the-public-status-page.md)). It's a public address that anyone can read without logging in, and the request sends no login, cookie or anything about you. Every other key, apart from [Attention](#attention), stays off the network.
 
-**When it reads.** Every 5 minutes while at least one Service Health key is on the deck, and as soon as the first one appears. Pressing the key reads straight away, but never within 30 seconds of the previous read. The plugin never reads while no Service Health key is visible.
+**When it reads.** Every 5 minutes while at least one Service Health or [Attention](#attention) key is on the deck, and as soon as the first one appears. Pressing the key reads straight away, but never within 30 seconds of the previous read. The plugin never reads while no Service Health or Attention key is visible.
 
 **When a read fails.** The key keeps its last status for up to 15 minutes after that status was read. After that it shows `—` and `no data` until a read works again. A key that comes back into view after a while shows its last status until its first read is in, unless that read fails.
+
+## Attention
+
+![Attention keys: a calm summary of one working and one done session with the 5-hour limit at 88%, a session waiting on a permission prompt in its lit blink frame with one more thing waiting, a session past the smart zone, the 5-hour limit low, and a major incident](docs/images/attention.png)
+
+The Attention key shows the one thing that most needs you right now, so one key on your main page can stand in for the rest. Keep the detailed keys on another page or in a Stream Deck folder for when you want the breakdown ([ADR 0010](docs/adr/0010-attention-key-ranks-what-needs-you.md)). Most urgent first:
+
+| Shows | When |
+| --- | --- |
+| The session's title, `approve?`, `question` or `needs you` in red, blinking, and its slot and wait (`2 · 3m`) | A live session needs you and you haven't pressed it. The oldest comes first |
+| The session's title, how far past the smart zone (`+22k`) in red, and `4 · past zone` | A live session is at or past 150k |
+| A usage limit's label (`5H LEFT`), its usage left, `low` or `ahead`, and when it resets | Its usage left is 25% or less (`low`), or it's [ahead of pace](#usage-left) (`ahead`). A stale read doesn't count |
+| `SERVICE` and the incident, as on [Service Health](#service-health) | The status page reports an incident |
+| Your live sessions by status (`2 working · 1 done`), the 5-hour limit's usage left with its pace tick, and when it resets | Nothing above. `OK` when there's no usage figure |
+
+`+N` counts everything else waiting behind the one shown, of any kind, not only things as urgent as it. The session title follows the same **Title size** and **Title lines** settings as [Session Context](#session-context). Done sessions don't count as needing you; they're in the summary. Only sessions on a [Session Status](#session-status) slot count, so a hidden session, or one waiting for a slot, doesn't show here.
+
+**Pressing** marks what the key shows as seen and moves to the next thing. On a session that needs you, that's the same as pressing its Session Status key: it stops blinking there too. A session past the smart zone stays seen until it drops back under 150k, and an incident until it ends; then either can come back. A usage limit stays seen until its usage window resets, however often it goes on and off pace in the meantime, unless it goes from `ahead` to `low`. With nothing to see, a press refreshes like any key.
+
+**Alerts.** The key flashes the Stream Deck alert once when something it hasn't shown before becomes the most urgent thing, and it's at least as urgent as what was on top. Something new that's less urgent only adds to `+N`; pressing through to something already waiting, or a usage limit going back ahead of pace in the same usage window, doesn't flash. For 30 seconds after the first Attention key comes into view nothing flashes, because the sessions and usage figures arriving then were already there.
+
+**What it reads.** Everything the other keys read, so while an Attention key is on the deck the plugin runs `claude agents --json` every 2 seconds, reads the transcripts every 15 seconds, reads usage left on [Usage Left's schedule](#usage-left) and the status page every 5 minutes, whether or not those keys are on the deck too.
 
 ## Develop
 

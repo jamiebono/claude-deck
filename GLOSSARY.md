@@ -13,7 +13,7 @@ _Avoid_: Agent, conversation, chat
 A session that has started and not yet ended. A session waiting for your next prompt is still live.
 
 **Session status**:
-What a live session is doing right now, from your point of view: **Working** (in the middle of a turn), **Needs you** (blocked mid-turn on a permission prompt or a question), or **Done** (the turn finished; waiting for your next prompt). A Done session you have pressed is **seen**.
+What a live session is doing right now, from your point of view: **Working** (in the middle of a turn), **Needs you** (blocked mid-turn on a permission prompt or a question), or **Done** (the turn finished; waiting for your next prompt). A Done or Needs you session you have pressed, on its Session Status key or on the Attention key, is **seen** until its status next changes.
 _Avoid_: State, activity, busy/idle
 
 **Permission prompt**:

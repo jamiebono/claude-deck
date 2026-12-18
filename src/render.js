@@ -123,9 +123,9 @@ const TICK_W = 3;
  * and `textColor` repaint the whole face, for a key that has to grab attention.
  * `tick`, from 0 to 1, marks a point along the bar; null draws none.
  * `label` is one line, or an array of up to two lines (a session title) at
- * `labelSize` pixels.
+ * `labelSize` pixels. `badge`, such as "+2", sits at the headline's top right.
  */
-export function gauge({ label, labelSize = LABEL_PX, headline, headlineColor = "#FFFFFF", fill, barColor, detail, background = BG, textColor = null, tick = null }) {
+export function gauge({ label, labelSize = LABEL_PX, headline, headlineColor = "#FFFFFF", fill, barColor, detail, background = BG, textColor = null, tick = null, badge = null }) {
 	const barW = Math.max(4, Math.round(BAR_W * Math.min(Math.max(fill, 0), 1)));
 	// A thin white mark across the bar at `tick` (0 to 1), edged in the
 	// background color so it shows on every bar color and on the track.
@@ -139,7 +139,8 @@ export function gauge({ label, labelSize = LABEL_PX, headline, headlineColor = "
 			(tickX === null
 				? ""
 				: `<rect class="tick" x="${tickX}" y="84" width="${TICK_W}" height="18" rx="1" fill="#FFFFFF" stroke="${background}" stroke-width="1"/>`) +
-			text(72, 124, 16, textColor ?? DIM, detail),
+			text(72, 124, 16, textColor ?? DIM, detail) +
+			(badge ? `<g class="badge">${text(126, 50, 15, textColor ?? AMBER, badge, 700)}</g>` : ""),
 		background,
 	);
 }
