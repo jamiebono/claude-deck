@@ -8,6 +8,7 @@ import { UsageKey } from "../src/usage-key.js";
 import { sessionHoldFace, sessionStatusFace } from "../src/session-status-key.js";
 import { HealthKey } from "../src/health-key.js";
 import { approveFace, denyFace, pendingFace } from "../src/approval-keys.js";
+import { AttentionKey } from "../src/attention-key.js";
 
 // A Monday morning, local time, so the weekly reset reads as a weekday.
 const now = new Date(2026, 11, 7, 10, 16, 0).getTime();
@@ -45,6 +46,28 @@ const healthFace = (indicator, description) => {
 	const key = new HealthKey();
 	if (indicator) key.update({ status: { indicator, description }, readAt: now });
 	return key.face(now);
+};
+
+/** A Session Status slot for the Attention samples. */
+const attentionSlot = (slot, overrides = {}) => ({
+	slot,
+	sessionId: `s${slot}`,
+	project: "claude-deck",
+	title: "Rate limit the API",
+	status: "working",
+	need: null,
+	since: now - 5 * MINUTE,
+	seen: false,
+	context: { used: 64_000, model: "m" },
+	...overrides,
+});
+/** A usage read with the 5-hour limit at `left`%, `passed` of the way through its window. */
+const attentionUsage = (left, passed) => ({ report: { fiveHour: { left, resetsAt: now + (1 - passed) * 5 * HOUR } }, readAt: now });
+/** An Attention key after one update with these sources. */
+const attentionFace = (sources, settings = {}) => {
+	const key = new AttentionKey();
+	key.update({ slots: [], usage: null, health: null, ...sources }, now);
+	return key.face(settings, now);
 };
 
 /** Sample held permission prompts, oldest first, and the slots their sessions hold. */
@@ -95,6 +118,22 @@ const strips = {
 		healthFace("minor", "Partially Degraded Service"),
 		healthFace("major", "Partial System Outage"),
 		healthFace(null),
+	],
+	attention: [
+		attentionFace({ slots: [attentionSlot(1), attentionSlot(2, { status: "done" })], usage: attentionUsage(88, 0.4) }),
+		attentionFace(
+			{
+				slots: [
+					attentionSlot(1),
+					attentionSlot(2, { status: "needs-you", need: "permission-prompt", title: "Ship the release", since: now - 3 * MINUTE }),
+					attentionSlot(3, { title: "Big refactor", context: { used: 172_000, model: "m" } }),
+				],
+			},
+			{ blink: true },
+		),
+		attentionFace({ slots: [attentionSlot(3, { title: "Big refactor", context: { used: 172_000, model: "m" } })] }),
+		attentionFace({ slots: [attentionSlot(1)], usage: attentionUsage(8, 0.85) }),
+		attentionFace({ slots: [attentionSlot(1)], usage: attentionUsage(88, 0.4), health: { reading: { status: { indicator: "major", description: "Partial System Outage" }, readAt: now }, failed: false } }),
 	],
 };
 

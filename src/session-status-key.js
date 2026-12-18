@@ -18,6 +18,15 @@ const NEED_HEADLINES = {
 	question: "question",
 };
 
+/** A session's bar color for `used` context tokens: green, amber from the warning, red past the smart zone; dim with no context. */
+export const smartZoneColor = (used) => (used === null ? DIM : used >= SMART_ZONE ? RED : used >= SMART_ZONE_WARNING ? AMBER : GREEN);
+
+/** The headline for a session status and its color: a Needs you session names its kind. */
+export function statusHeadline(view) {
+	const [plain, color] = HEADLINES[view.status];
+	return [(view.status === "needs-you" && NEED_HEADLINES[view.need]) || plain, color];
+}
+
 /**
  * The face for `view`, one slot from SessionBoard's snapshot, or undefined
  * when slot number `slot` holds no session. A Needs you session not yet
@@ -26,10 +35,9 @@ const NEED_HEADLINES = {
  */
 export function sessionStatusFace(view, slot, now, { blink = false, titleSize, titleLines } = {}) {
 	if (!view) return card(`SLOT ${slot}`, "—", "no session", DIM);
-	const [plain, color] = HEADLINES[view.status];
-	const headline = (view.status === "needs-you" && NEED_HEADLINES[view.need]) || plain;
+	const [headline, color] = statusHeadline(view);
 	const used = view.context?.used ?? null;
-	const barColor = used === null ? DIM : used >= SMART_ZONE ? RED : used >= SMART_ZONE_WARNING ? AMBER : GREEN;
+	const barColor = smartZoneColor(used);
 	// Once it stops, how long it has waited for you.
 	const extra = view.status !== "working" ? formatDuration(now - view.since) : null;
 	const lit = blink && view.status === "needs-you" && !view.seen;

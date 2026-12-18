@@ -36,14 +36,26 @@ export class HealthKey {
 	}
 
 	/**
-	 * The key face as of `now`, as an SVG data URL. An old status still shows
+	 * The status to trust as of `now`, or null. An old status still counts
 	 * until a read fails, so a key coming back into view doesn't blank while
 	 * its first read is on the way.
 	 */
-	face(now = Date.now()) {
+	#trusted(now) {
 		const stale = this.#failed && this.#reading && now - this.#reading.readAt > STATUS_STALE_AFTER_MS;
-		if (!this.#reading || stale) return card(LABEL, "—", "no data", DIM);
-		const { indicator, description } = this.#reading.status;
+		return !this.#reading || stale ? null : this.#reading.status;
+	}
+
+	/** The incident the status page reports as of `now`, `{ indicator, description }`, or null when there's none to trust. */
+	incident(now = Date.now()) {
+		const status = this.#trusted(now);
+		return status && status.indicator !== NO_INCIDENT ? status : null;
+	}
+
+	/** The key face as of `now`, as an SVG data URL. */
+	face(now = Date.now()) {
+		const status = this.#trusted(now);
+		if (!status) return card(LABEL, "—", "no data", DIM);
+		const { indicator, description } = status;
 		if (indicator === NO_INCIDENT) return card(LABEL, "OK", "operational", GREEN);
 		return card(LABEL, clip(indicator, HEADLINE_CHARS), clip(description, DETAIL_CHARS), INDICATOR_COLORS[indicator] ?? AMBER);
 	}
