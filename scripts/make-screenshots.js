@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { ContextKey } from "../src/context-key.js";
 import { renderToday, renderWindow } from "../src/render.js";
 import { UsageKey } from "../src/usage-key.js";
-import { sessionStatusFace } from "../src/session-status-key.js";
+import { sessionHoldFace, sessionStatusFace } from "../src/session-status-key.js";
 import { HealthKey } from "../src/health-key.js";
 import { approveFace, denyFace, pendingFace } from "../src/approval-keys.js";
 
@@ -79,6 +79,7 @@ const strips = {
 		sessionFace("needs-you", { project: "web-app", need: "question", used: 88_000, since: MINUTE }),
 		sessionFace("done", { project: "docs-site", used: 128_000, since: 6 * MINUTE }),
 		sessionStatusFace(undefined, 5, now),
+		sessionHoldFace(6, 400, { undoing: false }),
 	],
 	approvals: [
 		pendingFace(held, slots),

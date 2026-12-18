@@ -36,6 +36,10 @@ _Avoid_: Input needed, prompt
 A numbered position on the deck that holds one live session from the moment the session first appears until it ends. A new session takes the lowest free slot; a session never changes slots. When every slot is taken, a new session waits, and the oldest waiting session takes the next slot to come free.
 _Avoid_: Lane, channel, position
 
+**Hidden session**:
+A live session taken off the Session Status keys, by a long press or because it was Done for longer than the Hide idle sessions setting allows. It frees its slot, and comes back when its status changes or when you undo. Claude Code itself is unchanged.
+_Avoid_: Dismissed, closed, archived session
+
 **Session title**:
 The name Claude Code gives a session: the one set with `/rename`, or else the one Claude Code generates. Titles are not unique; two sessions can share one.
 _Avoid_: Session name, label

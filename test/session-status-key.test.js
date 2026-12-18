@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sessionStatusFace } from "../src/session-status-key.js";
+import { sessionHoldFace, sessionStatusFace } from "../src/session-status-key.js";
 import { read } from "./read-face.js";
 
 const now = new Date(2026, 11, 14, 9, 0, 0).getTime();
@@ -86,4 +86,11 @@ test("the kind blinks like needs you", () => {
 	const lit = read(sessionStatusFace(slot({ status: "needs-you", need: "question" }), 1, now, { blink: true }));
 	assert.equal(lit.background, RED);
 	assert.equal(lit.headline, "question");
+});
+
+test("a held key counts down to hiding its session, or on an empty slot to bringing one back", () => {
+	const hiding = read(sessionHoldFace(3, 650, { undoing: false }));
+	assert.deepEqual([hiding.title, hiding.headline, hiding.detail], ["SLOT 3", "0.7", "hold to hide"]);
+	const undo = read(sessionHoldFace(5, 200, { undoing: true }));
+	assert.deepEqual([undo.headline, undo.detail], ["0.2", "hold to undo"]);
 });
