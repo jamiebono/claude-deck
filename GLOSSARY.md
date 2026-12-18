@@ -86,3 +86,7 @@ _Avoid_: Health, uptime, outage (for the status as a whole)
 **Incident**:
 A problem with Claude's services that Anthropic has posted on its status page. The service status shows how serious the worst current one is.
 _Avoid_: Outage, downtime
+
+**Default profile**:
+The Stream Deck profile the plugin installs beside your own: a daily layout of the keys, with Gauges and Skills folders (ADR 0011).
+_Avoid_: Template, preset

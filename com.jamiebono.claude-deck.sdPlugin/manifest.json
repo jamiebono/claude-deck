@@ -112,5 +112,12 @@
       "SupportedInMultiActions": false,
       "States": [{ "Image": "imgs/actions/attention", "ShowTitle": false }]
     }
+  ],
+  "Profiles": [
+    {
+      "Name": "profiles/claude-deck",
+      "DeviceType": 0,
+      "DontAutoSwitchWhenInstalled": true
+    }
   ]
 }
