@@ -1,6 +1,6 @@
 # Claude Deck
 
-A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer. Service Health is the one key that calls the network itself: it reads Anthropic's public status page, a public address that needs no login, and sends nothing about you. Approve listens for Claude Code's permission prompts on `127.0.0.1` only; see [Approvals](#approvals).
+A small Stream Deck plugin that shows Claude Code usage at a glance. Three of its keys read Claude Code's local transcripts (`~/.claude/projects/**/*.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`) and never call the network. Usage Left asks Claude Code for your plan's real figures, and Claude Code fetches those from Anthropic. Session Status asks Claude Code which sessions are running on this computer. Service Health is the one key that calls the network itself: it reads Anthropic's public status page, a public address that needs no login, and sends nothing about you. Pending, Approve and Deny answer Claude Code's permission prompts, listening for them on `127.0.0.1` only; see [Approvals](#approvals).
 
 ![The four keys: Today's Tokens, Session Context, 5-Hour Window and Usage Left](docs/images/keys.png)
 
@@ -11,10 +11,12 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains, a tick marking pace, and the time the limit resets |
 | **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar |
-| **Approve** | Installs the hook that lets the deck answer permission prompts, and listens for it while it's on the deck. See [Approvals](#approvals) |
+| **Pending** | The oldest permission prompt waiting for an answer: session slot and folder, tool, and what it would run, with `+N` when more are waiting. See [Approvals](#approvals) |
+| **Approve** | Hold for a second to approve the pending prompt once. Its settings install the hook that lets the deck answer permission prompts |
+| **Deny** | Tap to deny the pending prompt; Claude carries on |
 | **Service Health** | Whether Anthropic's status page reports an incident on Claude: `OK`, or how serious the incident is, with its description |
 
-The keys refresh every 15 seconds, and pressing any key but Approve refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status). While an Approve key is on the deck, the plugin also does that check, for [Approvals](#approvals). Service Health reads every 5 minutes; see [Service Health](#service-health).
+The keys refresh every 15 seconds, and pressing any key but Approve or Deny refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status). While a Pending, Approve or Deny key is on the deck, the plugin also does that check, for [Approvals](#approvals), and those keys redraw as soon as a prompt arrives or goes. Service Health reads every 5 minutes; see [Service Health](#service-health).
 
 ## Install
 
@@ -119,7 +121,17 @@ The top line is the session's project folder. The bar and its colours are the se
 
 ## Approvals
 
-The Approve key is the start of answering Claude Code's permission prompts from the deck ([ADR 0007](docs/adr/0007-approvals-come-from-a-permission-request-hook.md)). For now it sets up the hook and the listener behind it. The keys that show a waiting prompt and approve or deny it come next.
+Three keys answer Claude Code's permission prompts from the deck ([ADR 0007](docs/adr/0007-approvals-come-from-a-permission-request-hook.md)). They need a hook in Claude Code's settings, which the Approve key's settings install.
+
+![Approval keys: Pending showing a Bash prompt from slot 2 with two more waiting, Approve lit and counting down, Deny lit, then Pending with nothing waiting, and Approve warning that the hook isn't installed](docs/images/approvals.png)
+
+| Key | Shows | Press |
+| --- | --- | --- |
+| **Pending** | The **pending prompt**, the oldest held one: its session's slot and folder on top (`2 · claude-deck`), the tool as the headline, and what it would run or touch below. `+N` counts the others waiting. `—` when nothing is waiting | Refreshes the keys |
+| **Approve** | `approve` in green while a prompt is pending, dimmed otherwise | Hold for one second. The face counts down; letting go early cancels. It approves, once, the prompt Pending showed when you pressed, and the key shows a check. If that prompt goes away during the hold, for example because you answered it in the app, the countdown stops, the key shows a warning, and nothing is sent |
+| **Deny** | `deny` in red while a prompt is pending, dimmed otherwise | A tap denies the pending prompt |
+
+The Approve key warns instead: `no hook` when the hook isn't in `settings.json`, and `port?` when another program holds the port. Pending and Deny need the Approve key's hook too, but not the Approve key itself on the deck.
 
 **What gets added to `settings.json`.** Open the Approve key's settings and press **Install**. The plugin copies your Claude Code user settings file (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`) to `settings.json.claude-deck.bak` next to it, then adds this one entry under `hooks`. If there's no settings file yet, it creates one, and there's nothing to back up:
 
@@ -133,11 +145,11 @@ Nothing else in the file changes, although the file is written back with two-spa
 
 **How to remove it.** Press **Remove** in the same place. It deletes only the plugin's hook, found by its URL, and leaves your own hooks as they are. To undo by hand, delete that entry, or restore `settings.json.claude-deck.bak` if you've changed nothing since.
 
-**The listener.** While at least one Approve key is on the deck, the plugin listens on `127.0.0.1:47619`, the loopback address only, so nothing off this computer can reach it. It never sends anything anywhere. The port is fixed, because it's written into `settings.json`. If another program holds it, the settings page says the port is taken rather than the plugin picking another one. With no Approve key on the deck, nothing listens. The hook's request then fails, and the app's own prompt carries on as if the hook weren't there. Claude Code notes the failure in the session's transcript but doesn't stop.
+**The listener.** While at least one Pending, Approve or Deny key is on the deck, the plugin listens on `127.0.0.1:47619`, the loopback address only, so nothing off this computer can reach it. It never sends anything anywhere. The port is fixed, because it's written into `settings.json`. If another program holds it, the settings page says the port is taken rather than the plugin picking another one. With none of them on the deck, nothing listens. The hook's request then fails, and the app's own prompt carries on as if the hook weren't there. Claude Code notes the failure in the session's transcript but doesn't stop.
 
 **What it does with a permission prompt.** Claude Code still shows its own prompt, and whichever answers first, you in the app or the deck, wins. The plugin holds each permission prompt, oldest first, until one of these happens:
 
-- the deck approves it once or denies it. A deny tells Claude `Denied from Stream Deck` and lets it carry on. The deck never writes an "always allow" rule. No key does this yet. Until the Approve and Deny keys arrive, only the test harness under [Develop](#develop) can answer.
+- the deck approves it once or denies it. A deny tells Claude `Denied from Stream Deck` and lets it carry on. The deck never writes an "always allow" rule.
 - you answer it in the app. The plugin notices from `claude agents --json`, read every 2 seconds, when the session stops waiting on a permission prompt. That list can lag a prompt that has only just appeared, so a prompt it hasn't yet shown waiting is kept for its first 5 seconds.
 - the session ends.
 - Claude Code stops waiting on the hook.
@@ -187,7 +199,7 @@ npm run pack       # checks, then writes dist/Claude-Deck-<version>.streamDeckPl
 npm run screenshots # re-renders the README's key images in docs/images
 ```
 
-To check approvals by hand without Stream Deck, take every Approve key off the deck, install the hook, then run `node scripts/approval-harness.js`. It holds permission prompts like the plugin does. Type `a` or `d` and Enter to approve or deny the oldest one.
+To check approvals by hand without Stream Deck, take every Pending, Approve and Deny key off the deck, install the hook, then run `node scripts/approval-harness.js`. It holds permission prompts like the plugin does. Type `a` or `d` and Enter to approve or deny the oldest one.
 
 Stream Deck runs the plugin from one linked folder at a time. `npm run link` links the checkout you run it in, and switches the link if another checkout or worktree held it. To load a new build, a newly linked folder, or a changed manifest (such as a new action), quit and reopen the Stream Deck app. `npm run restart` reports success but has been seen to leave the old plugin running.
 

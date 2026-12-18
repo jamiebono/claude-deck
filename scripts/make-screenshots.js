@@ -7,6 +7,7 @@ import { renderToday, renderWindow } from "../src/render.js";
 import { UsageKey } from "../src/usage-key.js";
 import { sessionStatusFace } from "../src/session-status-key.js";
 import { HealthKey } from "../src/health-key.js";
+import { approveFace, denyFace, pendingFace } from "../src/approval-keys.js";
 
 // A Monday morning, local time, so the weekly reset reads as a weekday.
 const now = new Date(2026, 11, 7, 10, 16, 0).getTime();
@@ -46,6 +47,15 @@ const healthFace = (indicator, description) => {
 	return key.face(now);
 };
 
+/** Sample held permission prompts, oldest first, and the slots their sessions hold. */
+const held = [
+	{ id: 1, sessionId: "s2", tool: "Bash", preview: "npm run pack && git push", arrivedAt: now, cwd: null, title: null },
+	{ id: 2, sessionId: "s1", tool: "Write", preview: "src/index.js", arrivedAt: now, cwd: null, title: null },
+	{ id: 3, sessionId: "s1", tool: "Edit", preview: "README.md", arrivedAt: now, cwd: null, title: null },
+];
+const slots = [{ slot: 1, sessionId: "s1", project: "api-server" }, { slot: 2, sessionId: "s2", project: "claude-deck" }];
+const hookOn = { installed: true, listening: true, portFailure: null };
+
 const strips = {
 	keys: [
 		renderToday({ today: { tokens: 4_820_000, requests: 86, output: 41_300 } }),
@@ -67,6 +77,13 @@ const strips = {
 		sessionFace("needs-you", { project: "web-app", need: "question", used: 88_000, since: MINUTE }),
 		sessionFace("done", { project: "docs-site", used: 128_000, since: 6 * MINUTE }),
 		sessionStatusFace(undefined, 5, now),
+	],
+	approvals: [
+		pendingFace(held, slots),
+		approveFace({ pending: held[0], status: hookOn, remaining: 400 }),
+		denyFace({ pending: held[0] }),
+		pendingFace([], slots),
+		approveFace({ pending: null, status: { installed: false, listening: true, portFailure: null }, remaining: null }),
 	],
 	"service-health": [
 		healthFace("none", "All Systems Operational"),
