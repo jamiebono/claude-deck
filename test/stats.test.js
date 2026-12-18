@@ -144,3 +144,57 @@ test("summarize reports every session: where it started, when it began and last 
 	});
 	assert.equal(byId.b.context.used, 10_000);
 });
+
+/** A transcript title line: a `custom-title` (set with /rename) or an `ai-title`. Neither has a timestamp. */
+const titleLine = (kind, title, session = "s1") =>
+	JSON.stringify(kind === "custom" ? { type: "custom-title", customTitle: title, sessionId: session } : { type: "ai-title", aiTitle: title, sessionId: session });
+
+/** A reader over one transcript file holding `lines`. */
+async function readerOver(lines) {
+	const dir = await mkdtemp(join(tmpdir(), "claude-deck-"));
+	await mkdir(join(dir, "proj"));
+	const file = join(dir, "proj", "s.jsonl");
+	await writeFile(file, lines.join("\n") + "\n");
+	return { reader: new TranscriptReader(dir), file };
+}
+
+test("the session title is the latest custom title, even when an AI title came later", async () => {
+	const { reader } = await readerOver([
+		titleLine("ai", "Fix the parser"),
+		titleLine("custom", "Old name"),
+		line({ ts: now - HOUR, id: "a" }),
+		titleLine("custom", "Approvals work"),
+		titleLine("ai", "Something newer"),
+	]);
+	assert.equal((await reader.read(now)).context.title, "Approvals work");
+});
+
+test("with no custom title, the latest AI title is the session title", async () => {
+	const { reader } = await readerOver([titleLine("ai", "First guess"), line({ ts: now - HOUR, id: "a" }), titleLine("ai", "Better guess")]);
+	assert.equal((await reader.read(now)).context.title, "Better guess");
+});
+
+test("a session with no title lines has an empty title, and other sessions' titles don't leak in", async () => {
+	const { reader } = await readerOver([titleLine("custom", "Someone else", "s2"), line({ ts: now - HOUR, id: "a" })]);
+	const { context } = await reader.read(now);
+	assert.equal(context.title, "");
+	assert.equal(context.project, "demo");
+});
+
+test("a title outlives the pruning of old records and refreshes with nothing new", async () => {
+	const { reader, file } = await readerOver([titleLine("custom", "Long-running"), line({ ts: now - 3 * 24 * HOUR, id: "old" })]);
+	await reader.read(now);
+	await appendFile(file, line({ ts: now - HOUR, id: "new" }) + "\n");
+	assert.equal((await reader.read(now)).context.title, "Long-running");
+	assert.equal((await reader.read(now)).context.title, "Long-running");
+});
+
+test("when a session's titles are in two files, the newer file's title wins, whatever order the files are listed in", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "claude-deck-"));
+	await mkdir(join(dir, "proj"));
+	// "a" sorts first but is written last, so it's the newer file.
+	await writeFile(join(dir, "proj", "b.jsonl"), [titleLine("custom", "Older name"), line({ ts: now - 2 * HOUR, id: "x" })].join("\n") + "\n");
+	await new Promise((r) => setTimeout(r, 20));
+	await writeFile(join(dir, "proj", "a.jsonl"), [titleLine("custom", "Newer name"), line({ ts: now - HOUR, id: "y" })].join("\n") + "\n");
+	assert.equal((await new TranscriptReader(dir).read(now)).context.title, "Newer name");
+});

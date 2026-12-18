@@ -1,10 +1,14 @@
 // The Session Context key: measures the session against the smart zone (ADR 0001).
-import { AMBER, DIM, GREEN, RED, card, clip, formatTokens, gauge } from "./render.js";
+import { AMBER, DIM, GREEN, RED, card, clip, formatTokens, gauge, MAX_LABEL_LINES, wrapLines } from "./render.js";
 
 /** Tokens a session can use before the model's reasoning starts to suffer. */
 export const SMART_ZONE = 150_000;
 /** Where the key turns amber, to warn before the edge of the smart zone. */
 export const SMART_ZONE_WARNING = 120_000;
+/** Characters of a session title that fit on one of the key's two small top lines. */
+const TITLE_LINE_CHARS = 17;
+/** Characters of a project name that fit on the key's one normal-size top line. */
+const PROJECT_CHARS = 13;
 /** The two context windows a session can have. */
 const CONTEXT_WINDOW_200K = 200_000;
 const CONTEXT_WINDOW_1M = 1_000_000;
@@ -80,7 +84,8 @@ export class ContextKey {
 		const { headline, fill } = view === "contextWindow" ? contextWindowView(c, size) : smartZoneView(c);
 		const idle = c.idleMs > 10 * 60000 ? ` · idle` : "";
 		return gauge({
-			label: clip(c.project || "CONTEXT", 13),
+			// The session title, so you can tell which session this is; else its project, as before.
+			label: c.title ? wrapLines(c.title, TITLE_LINE_CHARS, MAX_LABEL_LINES) : clip(c.project || "CONTEXT", PROJECT_CHARS),
 			headline,
 			fill,
 			barColor: color,

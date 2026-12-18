@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseLine, summarize } from "../src/stats.js";
 import { ContextKey } from "../src/context-key.js";
+import { wrapLines } from "../src/render.js";
 import { read } from "./read-face.js";
 
 const now = new Date(2026, 10, 30, 14, 30, 0).getTime();
@@ -230,4 +231,46 @@ test("exactly 200k still fits a 200k context window", () => {
 	const face = windowFaceFor(200_000, {}, { contextWindow: "200k" });
 	assert.equal(face.headline, "100%");
 	assert.equal(face.detail, "200k/200k");
+});
+
+test("wrapLines breaks at spaces, keeps a short title on one line, and cuts the overflow with …", () => {
+	assert.deepEqual(wrapLines("Fix tests", 17, 2), ["Fix tests"]);
+	assert.deepEqual(wrapLines("Add session titles to the key", 17, 2), ["Add session", "titles to the key"]);
+	const cut = wrapLines("Show which session the Session Context key is tracking", 17, 2);
+	assert.equal(cut.length, 2);
+	assert.equal(cut[0], "Show which");
+	assert.ok(cut[1].endsWith("…") && cut[1].length <= 17, cut[1]);
+	// A word longer than a line is broken, not dropped.
+	assert.deepEqual(wrapLines("supercalifragilisticexpialidocious", 17, 2), ["supercalifragilis", "ticexpialidocious"]);
+});
+
+/** Stats whose session has `title`. */
+const titled = (title) => {
+	const s = stats(47_000);
+	s.context.title = title;
+	return s;
+};
+
+test("the key shows the session title on up to two lines, in place of the project", () => {
+	const key = new ContextKey();
+	key.update(titled("Add session titles to the key"));
+	const face = read(key.face());
+	assert.deepEqual(face.labelLines, ["Add session", "titles to the key"]);
+	assert.equal(face.headline, "103k left");
+});
+
+test("a title too long for two lines ends with …", () => {
+	const key = new ContextKey();
+	key.update(titled("Show which session the Session Context key is tracking"));
+	const { labelLines } = read(key.face());
+	assert.equal(labelLines.length, 2);
+	assert.ok(labelLines[1].endsWith("…"));
+});
+
+test("a session with no title still shows its project", () => {
+	const key = new ContextKey();
+	key.update(titled(""));
+	const face = read(key.face());
+	assert.equal(face.title, "demo");
+	assert.deepEqual(face.labelLines, ["demo"]);
 });

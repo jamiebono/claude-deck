@@ -7,7 +7,7 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | Key | Shows |
 | --- | --- |
 | **Today's Tokens** | Total tokens since local midnight (input + output + cache), with request and output-token counts |
-| **Session Context** | How much of the smart zone the most recently active session has left (e.g. `38k left`, or `+22k` once past it), with its project folder, tokens used out of the context window, and a bar |
+| **Session Context** | How much of the smart zone the most recently active session has left (e.g. `38k left`, or `+22k` once past it), with its session title (or project folder), tokens used out of the context window, and a bar |
 | **5-Hour Window** | Time left and tokens used in the current 5-hour window |
 | **Usage Left** | How much of one usage limit your plan has left (e.g. `84%`), with a bar that drains, a tick marking pace, and the time the limit resets |
 | **Session Status** | One running Claude Code session per key: working, needs you (blinking, saying whether it's a permission prompt or a question) or done, with its own smart-zone bar |
@@ -41,7 +41,9 @@ To update, install the newer release's file the same way; your keys and their se
 
 ## Session Context
 
-![Session Context with 38k left (green), 19k left (amber), 22k past the smart zone (red), and the Context window view at 13%](docs/images/session-context.png)
+![Session Context with 38k left (green), 19k left (amber), 22k past the smart zone (red), and the Context window view at 13%, each with its session title on top, and one session with no title showing its project](docs/images/session-context.png)
+
+The key follows the session that most recently got a reply from Claude, in any project. Its top lines show that session's **session title**, so you can tell which session it is: the name you gave it with `/rename`, or else the one Claude Code generated. A name from `/rename` always wins over a generated one, and if there are several of a kind, the last in the transcript wins (in the newest transcript file, if a session has more than one). The title takes up to two small lines and ends with `…` when it's longer than that. Two sessions with the same title look the same. A session with no title shows its project folder instead, as before.
 
 The **smart zone** is the first 150k tokens of a session's context, where the model still reasons well ([ADR 0001](docs/adr/0001-smart-zone-drives-context-warning.md)). The Session Context bar fills up to 150k and is green below 120k, amber from 120k, and red from 150k, whatever the context window's size. Past 150k the bar stays full and red. When the session crosses 150k, every Session Context key flashes the Stream Deck alert once. It flashes again only if the same session drops back under 150k (e.g. after `/compact`) and crosses again; starting the plugin, or switching to a session that's already past 150k, doesn't alert.
 
