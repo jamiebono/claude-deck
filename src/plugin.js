@@ -17,6 +17,8 @@ import { HealthKey } from "./health-key.js";
 import { AttentionKey } from "./attention-key.js";
 import { HealthReader } from "./health-reader.js";
 import { STATUS_PAGE_URL, fetchServiceStatus } from "./service-status.js";
+import { WHAT_NEXT, askMattFace, holdTyping, tapTyping } from "./ask-matt-key.js";
+import { typeText } from "./typing.js";
 
 const REFRESH_MS = 15_000;
 const reader = new TranscriptReader();
@@ -805,6 +807,85 @@ async function drawAttention() {
 	await Promise.all([attentionAction.draw(), alert && attentionAction.alert()]);
 }
 
+/**
+ * The Ask Matt key (ADR 0012). A tap types the /ask-matt skill and stops, as
+ * the profile's Text keys do; holding it for HOLD_MS types "what next?" after
+ * it and presses Enter. It types into whichever window has focus.
+ */
+class AskMattAction extends SingletonAction {
+	/** A hold always has something to act on, so it only counts the time. */
+	#hold = new KeyHold({ isValid: () => true, act: () => true });
+	#ticker = null;
+	/** The key being held, which shows the check or warning. */
+	#pressed = null;
+
+	constructor(manifestId) {
+		super();
+		this.manifestId = manifestId;
+	}
+
+	/** The face, counting down once a hold is clearly on, so a tap doesn't flash a countdown. */
+	face() {
+		const remaining = this.#hold.remaining(Date.now());
+		return askMattFace({ remaining: remaining !== null && HOLD_MS - remaining >= COUNTDOWN_AFTER_MS ? remaining : null });
+	}
+
+	async draw() {
+		const image = this.face();
+		for (const action of this.actions) if (action.isKey()) await action.setImage(image);
+	}
+
+	onWillAppear(ev) {
+		if (ev.action.isKey()) return ev.action.setImage(this.face());
+	}
+
+	onKeyDown(ev) {
+		this.#pressed = ev.action;
+		this.#hold.press(WHAT_NEXT, Date.now());
+		clearInterval(this.#ticker);
+		this.#ticker = setInterval(() => this.#tick(), HOLD_TICK_MS);
+	}
+
+	/** Letting go before the hold is done is a tap. After a long press, letting go does nothing more. */
+	async onKeyUp(ev) {
+		const tap = this.#hold.release();
+		this.#stopTicking();
+		await this.draw();
+		if (tap) await this.#type(tapTyping, ev.action, { confirm: false });
+	}
+
+	async #tick() {
+		const outcome = this.#hold.tick(Date.now());
+		if (outcome) this.#stopTicking();
+		await this.draw().catch(() => {});
+		if (outcome === "done") await this.#type(holdTyping, this.#pressed, { confirm: true });
+	}
+
+	/** Types `typing`; a long press shows a check when it's typed, and either shows a warning when it can't be. */
+	async #type({ text, enter }, action, { confirm }) {
+		try {
+			await typeText(text, { enter });
+			if (confirm) await action?.showOk();
+		} catch (err) {
+			streamDeck.logger.warn(`typing for Ask Matt failed: ${err?.message ?? err}`);
+			await action?.showAlert().catch(() => {});
+		}
+	}
+
+	/** A key that leaves the deck mid-hold may never get its key-up, so the hold ends here. */
+	onWillDisappear() {
+		this.#hold.release();
+		this.#stopTicking();
+	}
+
+	#stopTicking() {
+		clearInterval(this.#ticker);
+		this.#ticker = null;
+	}
+}
+
+const askMattAction = new AskMattAction("com.jamiebono.claude-deck.ask-matt");
+
 const keys = [
 	new StatKey("com.jamiebono.claude-deck.today", renderToday),
 	contextAction,
@@ -857,4 +938,5 @@ function stopTimerIfHidden() {
 
 for (const k of keys) streamDeck.actions.registerAction(k);
 for (const a of approvalActions) streamDeck.actions.registerAction(a);
+streamDeck.actions.registerAction(askMattAction);
 streamDeck.connect();

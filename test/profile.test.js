@@ -21,11 +21,16 @@ test("the main page: sessions on top, Attention and your top skills, then the pr
 	assert.deepEqual([0, 1, 2, 3, 4].map((x) => keys[`${x},0`].settings.slot), [1, 2, 3, 4, 5]);
 });
 
+test("ask-matt is the plugin's own key, so a long press can ask what next", () => {
+	const keys = mainPositions();
+	assert.equal(keys["1,1"].kind, "deck");
+	assert.equal(keys["1,1"].action, "com.jamiebono.claude-deck.ask-matt");
+});
+
 test("a skill key types the command and stops, so you can add what it's for; /clear sends Enter", () => {
 	const keys = mainPositions();
-	assert.equal(keys["1,1"].text, "/mattpocock-skills:ask-matt ");
-	assert.equal(keys["1,1"].enter, false);
 	assert.equal(keys["2,1"].text, "/mattpocock-skills:implement ");
+	assert.equal(keys["2,1"].enter, false);
 	assert.equal(keys["0,2"].text, "/clear");
 	assert.equal(keys["0,2"].enter, true);
 });
@@ -95,6 +100,6 @@ test("every Text, Hotkey and folder key shows its own icon, not the app's title"
 			assert.ok(files[image]?.startsWith("<svg"), `no icon for ${key.States[0].Title}`);
 		}
 	}
-	// 4 Text and 2 folder keys on the main page, 9 Text and 2 Hotkey keys in Skills.
-	assert.equal(count, 17);
+	// 3 Text and 2 folder keys on the main page, 9 Text and 2 Hotkey keys in Skills.
+	assert.equal(count, 16);
 });

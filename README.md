@@ -16,6 +16,7 @@ A small Stream Deck plugin that shows Claude Code usage at a glance. Three of it
 | **Deny** | Tap to deny the pending prompt; Claude carries on |
 | **Service Health** | Whether Anthropic's status page reports an incident on Claude: `OK`, or how serious the incident is, with its description |
 | **Attention** | The one thing that most needs you: a session that needs you, a session past the smart zone, a usage limit running low or ahead of pace, or an incident. Otherwise a summary of your sessions and the 5-hour limit. Press to see the next thing. See [Attention](#attention) |
+| **Ask Matt** | Tap to type `/mattpocock-skills:ask-matt ` and add your question; hold for a second to ask `what next?` and send it. See [The Claude Deck profile](#the-claude-deck-profile) |
 
 The keys refresh every 15 seconds, and pressing any key but Approve or Deny refreshes them immediately. Usage Left gets its figures less often; see [Usage Left](#usage-left). Session Status checks every 2 seconds; see [Session Status](#session-status). While a Pending, Approve or Deny key is on the deck, the plugin also does that check, for [Approvals](#approvals), and those keys redraw as soon as a prompt arrives or goes. Service Health reads every 5 minutes; see [Service Health](#service-health).
 
@@ -48,13 +49,15 @@ The default profile is a layout for everyday use with Claude Code:
 | Row | Keys |
 | --- | --- |
 | Top | [Session Status](#session-status) slots 1–5 |
-| Middle | [Attention](#attention), `/ask-matt`, `/implement`, `/wayfinder`, [Pending](#approvals) |
+| Middle | [Attention](#attention), Ask Matt, `/implement`, `/wayfinder`, [Pending](#approvals) |
 | Bottom | `/clear`, **Gauges** folder, **Skills** folder, Deny, Approve |
 
 - **Gauges:** Usage Left for the 5-hour, weekly and Fable limits, 5-Hour Window, Session Context and Service Health.
 - **Skills:** `/retro`, `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement-spec`, `/research`, `/triage`, `/handoff`, `/compact`, Esc and Win+H dictation.
 
 The slash-command keys are Stream Deck's own **Text** keys, and Esc and dictation its **Hotkey** keys, so you can change them in the app. Each has an icon in the same style as the plugin's keys. A skill key types the command and a space and stops, so you can add the issue number or question; `/clear` and `/compact` press Enter too. They type into whichever window has focus, so click the Claude Code session first. Approve and Deny don't need that: they answer the oldest held permission prompt, whatever window is in front.
+
+**Ask Matt** is the plugin's own key rather than a Text key, so it can tell a tap from a hold ([ADR 0012](docs/adr/0012-ask-matt-is-a-plugin-key-that-types.md)). A tap types `/mattpocock-skills:ask-matt ` and stops, like the other skill keys. Holding it for one second counts down on the face, then types `/mattpocock-skills:ask-matt what next?` and presses Enter, and the key shows a check; letting go early is a tap. It types into whichever window has focus too, about half a second after you press. The plugin types through the system: PowerShell's SendKeys on Windows, and System Events on macOS, where Stream Deck needs **Accessibility** access in System Settings > Privacy & Security. If typing fails, the key shows a warning.
 
 The skill keys type `/mattpocock-skills:<name>`, from [Matt Pocock's skills](https://github.com/mattpocock/skills) plugin. Without it, change or remove them. The profile is for the 15-key Stream Deck; on other models, drag the keys on yourself.
 

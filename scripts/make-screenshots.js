@@ -10,6 +10,7 @@ import { HealthKey } from "../src/health-key.js";
 import { approveFace, denyFace, pendingFace } from "../src/approval-keys.js";
 import { AttentionKey } from "../src/attention-key.js";
 import { COLUMNS, ROWS, iconFace, mainPositions } from "../src/profile.js";
+import { askMattFace } from "../src/ask-matt-key.js";
 
 // A Monday morning, local time, so the weekly reset reads as a weekday.
 const now = new Date(2026, 11, 7, 10, 16, 0).getTime();
@@ -154,6 +155,7 @@ function profileRows() {
 		pending: pendingFace(held, slots),
 		approve: approveFace({ pending: held[0], status: hookOn, remaining: null }),
 		deny: denyFace({ pending: held[0] }),
+		"ask-matt": askMattFace(),
 	};
 	const keys = mainPositions();
 	return Array.from({ length: ROWS }, (_, y) =>
