@@ -111,6 +111,15 @@
       "Controllers": ["Keypad"],
       "SupportedInMultiActions": false,
       "States": [{ "Image": "imgs/actions/attention", "ShowTitle": false }]
+    },
+    {
+      "UUID": "com.jamiebono.claude-deck.ask-matt",
+      "Name": "Ask Matt",
+      "Tooltip": "Tap to type /mattpocock-skills:ask-matt and a space, so you can add your question. Hold for one second to ask \"what next?\" and send it. Types into whichever window has focus, so click the Claude Code session first. Needs Matt Pocock's skills plugin; on macOS, give Stream Deck Accessibility access.",
+      "Icon": "imgs/actions/ask-matt",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "imgs/actions/ask-matt", "ShowTitle": false }]
     }
   ],
   "Profiles": [

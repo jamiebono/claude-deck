@@ -56,7 +56,8 @@ export const MAIN = [
 	[1, 2, 3, 4, 5].map((slot) => deck("session-status", "Session Status", { slot })),
 	[
 		deck("attention", "Attention"),
-		skill("ask-matt"),
+		// A plugin key, not a Text key, so a long press can ask "what next?" (ADR 0012).
+		deck("ask-matt", "Ask Matt"),
 		skill("implement"),
 		skill("wayfinder"),
 		deck("pending", "Pending"),

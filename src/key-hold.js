@@ -1,6 +1,7 @@
 // A key's long press: it acts only after HOLD_MS, so a brush against the key
 // can't do anything. The Approve key approves with it; a Session Status key
-// hides its session, or on an empty slot brings one back. Pure: presses, releases and the time go in; at most
+// hides its session, or on an empty slot brings one back; Ask Matt asks "what
+// next?". Pure: presses, releases and the time go in; at most
 // one action comes out.
 
 /** How long a key must be held before its long press acts. */
